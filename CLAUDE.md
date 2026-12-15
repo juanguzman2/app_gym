@@ -24,7 +24,7 @@ Idioma de la interfaz: **español (Colombia)**. Unidades: **kg** y **cm**. Fecha
 - **Notificaciones locales**: `expo-notifications` (recordatorios de medición y de entreno).
 - **Importar/exportar**: `expo-document-picker`, `expo-file-system`, `expo-sharing`, `papaparse` (CSV) y `xlsx` (SheetJS) para Excel.
 - **Tests**: `jest` para toda la lógica de dominio (motor de reglas).
-- Solo Android. Build con EAS (`eas build -p android --profile preview` → APK).
+- Solo Android. Se instala compilando en el PC con el celular por USB, igual que la app de finanzas: `git pull` y `npx expo run:android --variant release --device`.
 
 ### Estructura de carpetas
 
@@ -283,7 +283,7 @@ Cada regla es una función pura con tests. Nombres sugeridos entre paréntesis.
 npx expo start            # desarrollo
 npx jest                  # tests del dominio (y de migraciones con node:sqlite)
 npx tsc --noEmit          # typecheck
-eas build -p android --profile preview   # APK para instalar
+npx expo run:android --variant release --device   # compila e instala en el celular (USB)
 ```
 
 - Instala dependencias de Expo con `npx expo install <paquete>` (elige la versión compatible con el SDK).
