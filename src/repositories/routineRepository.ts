@@ -1,4 +1,5 @@
 import type { SqlDb } from '../db/sql';
+import type { RoutineEntryInput } from '../domain/forms';
 import type { Muscle, RotationLetter } from '../domain/types';
 
 export async function addRoutineExercise(
@@ -23,8 +24,22 @@ export async function setRoutineExerciseSets(db: SqlDb, id: number, targetSets: 
   await db.runAsync('UPDATE routine_exercises SET target_sets = ? WHERE id = ?', [targetSets, id]);
 }
 
+/** Reps y nota del ejercicio en esta plantilla (null = las del ejercicio). */
+export async function setRoutineExerciseDetails(db: SqlDb, id: number, input: RoutineEntryInput): Promise<void> {
+  await db.runAsync('UPDATE routine_exercises SET rep_min = ?, rep_max = ?, notes = ? WHERE id = ?', [
+    input.repMin,
+    input.repMax,
+    input.note,
+    id,
+  ]);
+}
+
+/** Cambia el ejercicio y vuelve a las reps del ejercicio nuevo (la nota se queda). */
 export async function replaceRoutineExercise(db: SqlDb, id: number, exerciseId: number): Promise<void> {
-  await db.runAsync('UPDATE routine_exercises SET exercise_id = ? WHERE id = ?', [exerciseId, id]);
+  await db.runAsync('UPDATE routine_exercises SET exercise_id = ?, rep_min = NULL, rep_max = NULL WHERE id = ?', [
+    exerciseId,
+    id,
+  ]);
 }
 
 /** Sube (-1) o baja (+1) un ejercicio dentro de su plantilla y renumera 1…n. */

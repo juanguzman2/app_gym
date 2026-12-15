@@ -20,6 +20,7 @@ function ex(
   repMax: number | null,
   loadIncrementKg = 2.5,
   isBodyweight = false,
+  extra: Partial<Exercise> = {},
 ): Exercise {
   return {
     id,
@@ -30,43 +31,54 @@ function ex(
     techniqueNote: null,
     loadIncrementKg,
     isBodyweight,
+    isCompound: false,
+    homeOk: 'no',
     equipment: null,
+    ...extra,
   };
 }
 
-/** Rotación: hombro lateral 1–4, bíceps 5–8, tríceps 9–12, gemelos 13–16. */
+const compound = { isCompound: true };
+
+const home = (homeOk: Exercise['homeOk']) => ({ homeOk });
+
+/**
+ * Rotación: hombro lateral 1–4, bíceps 5–8, tríceps 9–12, gemelos 13–16.
+ * "En casa" como en el CLAUDE.md.
+ */
 export const ROTATION_EXERCISES: Exercise[] = [
   ex(1, 'hombro_lateral', 12, 15),
-  ex(2, 'hombro_lateral', 15, 20, 1),
+  ex(2, 'hombro_lateral', 15, 20, 1, false, home('si')),
   ex(3, 'hombro_lateral', 10, 15),
-  ex(4, 'hombro_lateral', 15, 20, 1),
-  ex(5, 'biceps', 10, 12, 1),
+  ex(4, 'hombro_lateral', 15, 20, 1, false, home('con_banco')),
+  ex(5, 'biceps', 10, 12, 1, false, home('con_banco')),
   ex(6, 'biceps', 12, 15),
-  ex(7, 'biceps', 8, 12, 1),
+  ex(7, 'biceps', 8, 12, 1, false, home('si')),
   ex(8, 'biceps', 10, 12),
   ex(9, 'triceps', 10, 15),
   ex(10, 'triceps', 12, 15),
   ex(11, 'triceps', 8, 12),
-  ex(12, 'triceps', null, null, 0, true),
+  ex(12, 'triceps', null, null, 0, true, home('si')),
   ex(13, 'gemelos', 10, 15),
   ex(14, 'gemelos', 15, 20),
   ex(15, 'gemelos', 12, 15),
-  ex(16, 'gemelos', 10, 15, 1),
+  ex(16, 'gemelos', 10, 15, 1, false, home('si')),
 ];
 
-/** Plantilla genérica de upper (20–27) y lower (30–32). */
+/** Plantilla genérica de upper (20–27) y lower (30–33). Los presses, remos y la sentadilla son compuestos. */
 export const TEMPLATE_EXERCISES: Exercise[] = [
-  ex(20, 'pecho', 6, 10),
+  ex(20, 'pecho', 6, 10, 2.5, false, compound),
   ex(21, 'pecho', 8, 12),
-  ex(22, 'espalda', 6, 10),
+  ex(22, 'espalda', 6, 10, 2.5, false, compound),
   ex(23, 'espalda', 8, 12),
-  ex(24, 'hombro', 6, 10),
+  ex(24, 'hombro', 6, 10, 2.5, false, compound),
   ex(25, 'hombro_lateral', 12, 15),
   ex(26, 'biceps', 8, 12),
   ex(27, 'triceps', 10, 15),
-  ex(30, 'piernas', 6, 10),
-  ex(31, 'piernas', 8, 12),
+  ex(30, 'cuadriceps', 6, 10, 2.5, false, compound),
+  ex(31, 'cuadriceps', 8, 12),
   ex(32, 'gemelos', 10, 15),
+  ex(33, 'abdomen', 12, 15),
 ];
 
 export const EXERCISES: Exercise[] = [...ROTATION_EXERCISES, ...TEMPLATE_EXERCISES];
@@ -121,14 +133,14 @@ export const UPPER: Routine = {
   kind: 'upper',
   weekdays: [1, 4],
   exercises: [
-    { id: 1, exerciseId: 20, sortOrder: 1, targetSets: 4 },
-    { id: 2, exerciseId: 21, sortOrder: 2, targetSets: 3 },
-    { id: 3, exerciseId: 22, sortOrder: 3, targetSets: 4 },
-    { id: 4, exerciseId: 23, sortOrder: 4, targetSets: 3 },
-    { id: 5, exerciseId: 24, sortOrder: 5, targetSets: 4 },
-    { id: 6, exerciseId: 25, sortOrder: 6, targetSets: 3 },
-    { id: 7, exerciseId: 26, sortOrder: 7, targetSets: 3 },
-    { id: 8, exerciseId: 27, sortOrder: 8, targetSets: 1 },
+    { id: 1, exerciseId: 20, sortOrder: 1, targetSets: 4, repMin: null, repMax: null, note: null },
+    { id: 2, exerciseId: 21, sortOrder: 2, targetSets: 3, repMin: null, repMax: null, note: null },
+    { id: 3, exerciseId: 22, sortOrder: 3, targetSets: 4, repMin: null, repMax: null, note: null },
+    { id: 4, exerciseId: 23, sortOrder: 4, targetSets: 3, repMin: null, repMax: null, note: null },
+    { id: 5, exerciseId: 24, sortOrder: 5, targetSets: 4, repMin: null, repMax: null, note: null },
+    { id: 6, exerciseId: 25, sortOrder: 6, targetSets: 3, repMin: null, repMax: null, note: null },
+    { id: 7, exerciseId: 26, sortOrder: 7, targetSets: 3, repMin: null, repMax: null, note: null },
+    { id: 8, exerciseId: 27, sortOrder: 8, targetSets: 1, repMin: null, repMax: null, note: null },
   ],
 };
 
@@ -138,9 +150,10 @@ export const LOWER: Routine = {
   kind: 'lower',
   weekdays: [2, 5],
   exercises: [
-    { id: 9, exerciseId: 30, sortOrder: 1, targetSets: 4 },
-    { id: 10, exerciseId: 31, sortOrder: 2, targetSets: 3 },
-    { id: 11, exerciseId: 32, sortOrder: 3, targetSets: 4 },
+    { id: 9, exerciseId: 30, sortOrder: 1, targetSets: 4, repMin: null, repMax: null, note: null },
+    { id: 10, exerciseId: 31, sortOrder: 2, targetSets: 3, repMin: null, repMax: null, note: null },
+    { id: 11, exerciseId: 32, sortOrder: 3, targetSets: 4, repMin: null, repMax: null, note: null },
+    { id: 12, exerciseId: 33, sortOrder: 4, targetSets: 3, repMin: null, repMax: null, note: null },
   ],
 };
 

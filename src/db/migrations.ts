@@ -1,12 +1,17 @@
 import { defaultDietTargets } from '../domain/diet';
+import { programRoutineAdjustments } from '../domain/routineAdjustments';
+import type { Equipment } from '../domain/types';
 import {
   DEFAULT_LOAD_INCREMENTS,
   SEED_BLOCKS,
   SEED_ROTATION_EXERCISES,
   SEED_ROUTINES,
   SEED_SETTINGS,
+  SEED_V4_EXERCISES,
+  SEED_V4_ROUTINES,
   seedBlockAdjustments,
   SETTING_KEYS,
+  type SeedV4Routine,
 } from './seedData';
 import type { SqlDb } from './sql';
 
@@ -231,11 +236,159 @@ async function dietV3(db: SqlDb): Promise<void> {
   ]);
 }
 
+const SCHEMA_V4 = `
+ALTER TABLE exercises ADD COLUMN is_compound INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE exercises ADD COLUMN home_ok TEXT NOT NULL DEFAULT 'no' CHECK (home_ok IN ('si', 'no', 'con_banco'));
+ALTER TABLE routine_exercises ADD COLUMN rep_min INTEGER;
+ALTER TABLE routine_exercises ADD COLUMN rep_max INTEGER;
+ALTER TABLE routine_exercises ADD COLUMN notes TEXT;
+ALTER TABLE sessions ADD COLUMN at_home INTEGER NOT NULL DEFAULT 0;
+`;
+
+/**
+ * v4: rutina base del CLAUDE.md nuevo.
+ * - Columnas: compuesto y "en casa" en ejercicios; reps y nota por plantilla;
+ *   "en casa" en sesiones.
+ * - Upper/Lower pasan a Upper A/B y Lower A/B con sus ejercicios. Una plantilla
+ *   que ya tenga ejercicios no se toca (es la versión de Juan).
+ * - Los bloques usan las reglas nuevas: compuestos −1 serie, mantenimiento sin cambios.
+ */
+async function baseRoutineV4(db: SqlDb): Promise<void> {
+  await db.execAsync(SCHEMA_V4);
+
+  for (const r of SEED_ROTATION_EXERCISES) {
+    await db.runAsync('UPDATE exercises SET home_ok = ? WHERE name = ?', [r.homeOk, r.name]);
+  }
+  // Si Juan ya había creado alguno con el mismo nombre, también queda como compuesto.
+  for (const x of SEED_V4_EXERCISES.filter((e) => e.isCompound)) {
+    await db.runAsync('UPDATE exercises SET is_compound = 1 WHERE lower(trim(name)) = lower(?)', [x.name]);
+  }
+
+  const increments = { ...DEFAULT_LOAD_INCREMENTS };
+  for (const equipment of Object.keys(increments) as Equipment[]) {
+    const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM settings WHERE key = ?', [
+      SETTING_KEYS.loadIncrement(equipment),
+    ]);
+    const kg = Number(row?.value);
+    if (row && Number.isFinite(kg) && kg >= 0) increments[equipment] = kg;
+  }
+
+  const exerciseIds = new Map<string, { id: number; repMin: number | null; repMax: number | null }>();
+  const exerciseFor = async (name: string) => {
+    const known = exerciseIds.get(name);
+    if (known) return known;
+    const seed = SEED_V4_EXERCISES.find((x) => x.name === name);
+    if (!seed) throw new Error(`Falta el ejercicio ${name} en SEED_V4_EXERCISES`);
+    const existing = await db.getFirstAsync<{ id: number; rep_min: number | null; rep_max: number | null }>(
+      'SELECT id, rep_min, rep_max FROM exercises WHERE lower(trim(name)) = lower(?) ORDER BY id LIMIT 1',
+      [name],
+    );
+    let found: { id: number; repMin: number | null; repMax: number | null };
+    if (existing) {
+      found = { id: existing.id, repMin: existing.rep_min, repMax: existing.rep_max };
+    } else {
+      const { lastInsertRowId } = await db.runAsync(
+        `INSERT INTO exercises (name, muscle, rep_min, rep_max, technique_note, load_increment_kg, is_bodyweight,
+           equipment, is_compound, home_ok)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'no')`,
+        [
+          seed.name,
+          seed.muscle,
+          seed.repMin,
+          seed.repMax,
+          seed.techniqueNote,
+          increments[seed.equipment],
+          seed.equipment === 'peso_corporal' ? 1 : 0,
+          seed.equipment,
+          seed.isCompound ? 1 : 0,
+        ],
+      );
+      found = { id: lastInsertRowId, repMin: seed.repMin, repMax: seed.repMax };
+    }
+    exerciseIds.set(name, found);
+    return found;
+  };
+
+  const fill = async (routineId: number, seed: SeedV4Routine) => {
+    const count = await db.getFirstAsync<{ n: number }>(
+      'SELECT COUNT(*) AS n FROM routine_exercises WHERE routine_id = ?',
+      [routineId],
+    );
+    if ((count?.n ?? 0) > 0) return;
+    for (const [index, entry] of seed.entries.entries()) {
+      const exercise = await exerciseFor(entry.exercise);
+      const same = entry.repMin === exercise.repMin && entry.repMax === exercise.repMax;
+      await db.runAsync(
+        `INSERT INTO routine_exercises (routine_id, exercise_id, sort_order, target_sets, rep_min, rep_max, notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          routineId,
+          exercise.id,
+          index + 1,
+          entry.sets,
+          same ? null : entry.repMin,
+          same ? null : entry.repMax,
+          entry.note,
+        ],
+      );
+    }
+  };
+
+  // Primero las A (toman la plantilla de la v2) y luego las B, para que queden
+  // en orden: Upper A, Lower A, Upper B, Lower B.
+  const weekdaysB = new Map<string, number[]>();
+  for (const seedA of SEED_V4_ROUTINES.filter((r) => r.variant === 'A')) {
+    const seedB = SEED_V4_ROUTINES.find((r) => r.kind === seedA.kind && r.variant === 'B');
+    const dayB = seedB?.weekday ?? null;
+    const current = await db.getFirstAsync<{ id: number; name: string; weekdays: string }>(
+      'SELECT id, name, weekdays FROM routines WHERE kind = ? ORDER BY id LIMIT 1',
+      [seedA.kind],
+    );
+    if (current) {
+      const weekdays = JSON.parse(current.weekdays) as number[];
+      // El jueves/viernes pasa a la B; si Juan lo había quitado, la B queda sin días.
+      weekdaysB.set(seedA.kind, dayB !== null && weekdays.includes(dayB) ? [dayB] : []);
+      const oldName = seedA.kind === 'upper' ? 'Upper' : 'Lower';
+      await db.runAsync('UPDATE routines SET name = ?, weekdays = ? WHERE id = ?', [
+        current.name === oldName ? seedA.name : current.name,
+        JSON.stringify(weekdays.filter((d) => d !== dayB)),
+        current.id,
+      ]);
+      await fill(current.id, seedA);
+    } else {
+      weekdaysB.set(seedA.kind, dayB !== null ? [dayB] : []);
+      const { lastInsertRowId } = await db.runAsync('INSERT INTO routines (name, kind, weekdays) VALUES (?, ?, ?)', [
+        seedA.name,
+        seedA.kind,
+        JSON.stringify([seedA.weekday]),
+      ]);
+      await fill(lastInsertRowId, seedA);
+    }
+  }
+  for (const seedB of SEED_V4_ROUTINES.filter((r) => r.variant === 'B')) {
+    const { lastInsertRowId } = await db.runAsync('INSERT INTO routines (name, kind, weekdays) VALUES (?, ?, ?)', [
+      seedB.name,
+      seedB.kind,
+      JSON.stringify(weekdaysB.get(seedB.kind) ?? [seedB.weekday]),
+    ]);
+    await fill(lastInsertRowId, seedB);
+  }
+
+  const blocks = await db.getAllAsync<{ id: number; muscles: string }>('SELECT id, muscles FROM blocks', []);
+  for (const b of blocks) {
+    await db.runAsync('UPDATE blocks SET routine_adjustments = ? WHERE id = ?', [
+      JSON.stringify(programRoutineAdjustments(JSON.parse(b.muscles) as string[])),
+      b.id,
+    ]);
+  }
+}
+
 /** Nunca edites una migración ya publicada: agrega una nueva al final. */
 export const MIGRATIONS: Migration[] = [
   { version: 1, name: 'esquema inicial', up: (db) => db.execAsync(SCHEMA_V1) },
   { version: 2, name: 'datos iniciales (bloques, rotación, plantillas, ajustes)', up: seedV2 },
   { version: 3, name: 'dieta: recetas, comidas del día y objetivos por escenario', up: dietV3 },
+  { version: 4, name: 'rutina base: Upper A/B y Lower A/B, compuestos, en casa y reglas por fase', up: baseRoutineV4 },
 ];
 
 export const LATEST_VERSION = MIGRATIONS.at(-1)?.version ?? 0;

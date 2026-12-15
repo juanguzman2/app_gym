@@ -15,7 +15,12 @@ export type KnownMuscle =
   | 'pecho'
   | 'espalda'
   | 'hombro'
-  | 'piernas';
+  | 'piernas'
+  | 'cuadriceps'
+  | 'isquios'
+  | 'gluteos'
+  | 'abductores'
+  | 'abdomen';
 
 /** Conjunto abierto: Juan puede crear ejercicios con otros músculos. */
 export type Muscle = KnownMuscle | (string & {});
@@ -23,6 +28,9 @@ export type Muscle = KnownMuscle | (string & {});
 export type RotationLetter = 'A' | 'B' | 'C' | 'D';
 
 export type Equipment = 'mancuerna' | 'polea' | 'maquina' | 'barra' | 'peso_corporal';
+
+/** ¿Se puede hacer en casa con mancuernas? ('con_banco' = si hay banco). */
+export type HomeOk = 'si' | 'no' | 'con_banco';
 
 export interface Exercise {
   id: number;
@@ -34,6 +42,9 @@ export interface Exercise {
   techniqueNote: string | null;
   loadIncrementKg: number;
   isBodyweight: boolean;
+  /** Compuesto: en los bloques de especialización resta 1 serie. */
+  isCompound: boolean;
+  homeOk: HomeOk;
   equipment: Equipment | null;
 }
 
@@ -45,6 +56,15 @@ export interface RoutineExercise {
   exerciseId: number;
   sortOrder: number;
   targetSets: number;
+  /**
+   * Reps de este ejercicio en esta plantilla cuando no son las del ejercicio
+   * (ej. elevaciones laterales 12–15 en Upper A y 15–20 en Upper B).
+   * `null` en las dos = usa las del ejercicio.
+   */
+  repMin: number | null;
+  repMax: number | null;
+  /** Nota del ejercicio en esta plantilla ("compuesto, RIR 2–3…"). */
+  note: string | null;
 }
 
 export interface Routine {
@@ -61,12 +81,14 @@ export interface Routine {
  * - `removeMuscles`: ejercicios que se ocultan.
  * - `setOverrideByMuscle`: series fijas para ese músculo (gana sobre los deltas).
  * - `setDeltaByMuscle`: series que se suman/restan por ejercicio de ese músculo.
- * - `setDeltaOthers`: delta para el resto de ejercicios.
+ * - `setDeltaCompound`: delta para los compuestos (sin delta por músculo).
+ * - `setDeltaOthers`: delta para el resto (aislamientos).
  */
 export interface RoutineAdjustment {
   removeMuscles: Muscle[];
   setOverrideByMuscle: Record<string, number>;
   setDeltaByMuscle: Record<string, number>;
+  setDeltaCompound: number;
   setDeltaOthers: number;
 }
 

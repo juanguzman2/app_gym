@@ -1,6 +1,9 @@
 import {
   describeMeasurement,
+  emptyExerciseForm,
   emptyMeasurementForm,
+  routineEntryToForm,
+  validateRoutineEntryForm,
   exerciseToForm,
   validateExerciseForm,
   validateLoadIncrement,
@@ -17,6 +20,8 @@ const baseExercise: ExerciseForm = {
   repMax: '10',
   loadIncrementKg: '2,5',
   techniqueNote: '',
+  isCompound: true,
+  homeOk: 'no',
 };
 
 describe('validateExerciseForm', () => {
@@ -32,15 +37,25 @@ describe('validateExerciseForm', () => {
         repMax: 10,
         loadIncrementKg: 2.5,
         isBodyweight: false,
+        isCompound: true,
+        homeOk: 'no',
         techniqueNote: null,
       },
     });
   });
 
-  it('pide nombre, músculo y equipo', () => {
+  it('pide nombre, músculo, equipo y si es compuesto', () => {
     expect(validateExerciseForm({ ...baseExercise, name: ' ' }).ok).toBe(false);
     expect(validateExerciseForm({ ...baseExercise, muscle: null }).ok).toBe(false);
     expect(validateExerciseForm({ ...baseExercise, equipment: null }).ok).toBe(false);
+    expect(validateExerciseForm({ ...baseExercise, isCompound: null })).toEqual({
+      ok: false,
+      error: 'Indica si es compuesto (en los bloques los compuestos restan 1 serie).',
+    });
+  });
+
+  it('un ejercicio nuevo arranca sin responder "¿es compuesto?" y no se hace en casa', () => {
+    expect(emptyExerciseForm('biceps')).toMatchObject({ muscle: 'biceps', isCompound: null, homeOk: 'no' });
   });
 
   it('reps: las dos o ninguna (al fallo técnico), y mínimo ≤ máximo', () => {
@@ -73,6 +88,8 @@ describe('validateExerciseForm', () => {
       repMax: 12,
       loadIncrementKg: 1,
       isBodyweight: false,
+      isCompound: false,
+      homeOk: 'si' as const,
       techniqueNote: 'Sin balancear el torso',
     };
     const result = validateExerciseForm(exerciseToForm(exercise));
@@ -161,5 +178,43 @@ describe('validateLoadIncrement', () => {
       ok: false,
       error: 'El incremento de polea debe ser un número en kg, ej. 2,5.',
     });
+  });
+});
+
+describe('reps y nota de un ejercicio en una plantilla', () => {
+  const lateral = { repMin: 12, repMax: 15 };
+
+  it('prellena con las reps de la plantilla o, si no tiene, con las del ejercicio', () => {
+    expect(routineEntryToForm({ repMin: null, repMax: null, note: null }, lateral)).toEqual({
+      repMin: '12',
+      repMax: '15',
+      note: '',
+    });
+    expect(routineEntryToForm({ repMin: 15, repMax: 20, note: 'Más reps' }, lateral)).toEqual({
+      repMin: '15',
+      repMax: '20',
+      note: 'Más reps',
+    });
+  });
+
+  it('guarda reps propias solo si cambian; vacías o iguales = las del ejercicio', () => {
+    expect(validateRoutineEntryForm({ repMin: '15', repMax: '20', note: ' Punto débil ' }, lateral)).toEqual({
+      ok: true,
+      value: { repMin: 15, repMax: 20, note: 'Punto débil' },
+    });
+    expect(validateRoutineEntryForm({ repMin: '12', repMax: '15', note: '' }, lateral)).toEqual({
+      ok: true,
+      value: { repMin: null, repMax: null, note: null },
+    });
+    expect(validateRoutineEntryForm({ repMin: '', repMax: '', note: '' }, lateral)).toEqual({
+      ok: true,
+      value: { repMin: null, repMax: null, note: null },
+    });
+  });
+
+  it('rechaza reps a medias o al revés', () => {
+    expect(validateRoutineEntryForm({ repMin: '10', repMax: '', note: '' }, lateral).ok).toBe(false);
+    expect(validateRoutineEntryForm({ repMin: '20', repMax: '15', note: '' }, lateral).ok).toBe(false);
+    expect(validateRoutineEntryForm({ repMin: 'x', repMax: '15', note: '' }, lateral).ok).toBe(false);
   });
 });

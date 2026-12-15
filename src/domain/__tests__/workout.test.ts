@@ -11,6 +11,7 @@ function ctx(overrides: Partial<PlanContext> = {}): PlanContext {
     sessions: [],
     morningChecks: [],
     physioOkCalves: false,
+    atHomeDate: null,
     ...overrides,
   };
 }
@@ -27,7 +28,7 @@ describe('buildWorkout', () => {
     expect(describeSuggestion(lateral!.suggestion)).toContain('Elige un peso con el que llegues a 12 reps');
   });
 
-  it('lunes de la semana 2: especialización + Upper ajustado, y progresión desde la vez anterior', () => {
+  it('lunes de la semana 2: hombro lateral antes del Upper, bíceps después, y progresión desde la vez anterior', () => {
     const sessions = [
       session('2027-01-03', [...sets(1, 5, 15), ...sets(5, 8, 12)]),
       session('2027-01-05', [...sets(2, 6, 18), ...sets(6, 15, 14)]),
@@ -35,16 +36,44 @@ describe('buildWorkout', () => {
     ];
     const plan = getTodayPlan('2027-01-11', ctx({ sessions }));
     const sections = buildWorkout(plan, sessions);
-    expect(sections.map((s) => s.key)).toEqual(['especializacion', 'gym']);
+    expect(sections.map((s) => [s.key, s.title])).toEqual([
+      ['especializacion', 'Especialización · semana 2 · antes de Upper'],
+      ['gym', 'Upper'],
+      ['especializacion_final', 'Especialización · semana 2 · después de Upper'],
+    ]);
+    expect(sections[0]?.exercises.map((e) => e.muscle)).toEqual(['hombro_lateral']);
+    expect(sections[2]?.exercises.map((e) => [e.muscle, e.allowsSoreness])).toEqual([['biceps', true]]);
+    expect(sections[2]?.sessionType).toBe('especializacion');
 
     const gym = sections[1]!;
     expect(gym.title).toBe('Upper');
     expect(gym.sessionType).toBe('upper');
     expect(gym.exercises.every((e) => !e.allowsSoreness && e.letter === null)).toBe(true);
     const bench = gym.exercises.find((e) => e.exercise.id === 20)!;
-    // Pecho 4 → 3 series en el bloque 1; todas las series llegaron a 10 = rep_max → subir.
+    // Compuesto: 4 → 3 series en el bloque 1; todas las series llegaron a 10 = rep_max → subir.
     expect(bench.targetSets).toBe(3);
+    // Aislamiento de otro músculo: igual
+    expect(gym.exercises.find((e) => e.exercise.id === 21)?.targetSets).toBe(3);
     expect(bench.suggestion).toMatchObject({ kind: 'subir', weightKg: 62.5 });
+  });
+
+  it('martes (Lower): la especialización va toda en una sección antes', () => {
+    const plan = getTodayPlan('2027-01-05', ctx());
+    expect(buildWorkout(plan, []).map((s) => s.key)).toEqual(['especializacion', 'gym']);
+  });
+
+  it('miércoles en casa: la sección lo anota y la nota de la plantilla llega a Entrenar', () => {
+    const plan = getTodayPlan('2027-01-06', ctx({ atHomeDate: '2027-01-06' }));
+    const sections = buildWorkout(plan, []);
+    expect(sections.map((s) => [s.key, s.atHome])).toEqual([['especializacion', true]]);
+
+    const withNote = {
+      ...UPPER,
+      exercises: UPPER.exercises.map((e, i) => (i === 0 ? { ...e, note: 'Compuesto, descanso 2–3 min' } : e)),
+    };
+    const monday = buildWorkout(getTodayPlan('2027-02-08', ctx({ routines: [withNote, LOWER] })), []);
+    expect(monday[0]?.exercises[0]?.note).toBe('Compuesto, descanso 2–3 min');
+    expect(monday[0]?.atHome).toBe(false);
   });
 
   it('día de descanso fuera del programa: nada que entrenar', () => {

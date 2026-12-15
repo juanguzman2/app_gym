@@ -12,7 +12,12 @@ import {
   type RirTarget,
 } from './program';
 import { nextRotationLetter, pickRotationExercise } from './rotation';
-import { applyRoutineAdjustment, NO_ADJUSTMENT, type PlannedExercise } from './routineAdjustments';
+import {
+  applyRoutineAdjustment,
+  gymAdjustment,
+  hasAdjustment,
+  type PlannedExercise,
+} from './routineAdjustments';
 import { indexExercises, type ExercisesById } from './sessions';
 import type {
   Block,
@@ -35,6 +40,8 @@ export interface PlanContext {
   sessions: Session[];
   morningChecks: MorningCheck[];
   physioOkCalves: boolean;
+  /** Día en que Juan marcó "Hoy entreno en casa" (solo vale ese día). */
+  atHomeDate: IsoDate | null;
 }
 
 /**
@@ -67,6 +74,7 @@ export type NoticeCode =
   | 'gemelos_sin_fisio'
   | 'gemelos_retirados'
   | 'rotacion_incompleta'
+  | 'sin_variante_casa'
   | 'plantilla_vacia';
 
 export type NoticeLevel = 'info' | 'aviso' | 'alerta';
@@ -90,11 +98,21 @@ export interface GymPlan {
   exercises: GymExercise[];
 }
 
+/**
+ * - `gym`: toca una plantilla (con o sin especialización).
+ * - `solo_especializacion`: miércoles, sábado y domingo del bloque.
+ * - `descanso`: ni gym ni especialización.
+ */
+export type DayKind = 'gym' | 'solo_especializacion' | 'descanso';
+
 export interface TodayPlan {
   date: IsoDate;
   phase: Phase;
   block: Block | null;
   week: number | null;
+  dayKind: DayKind;
+  /** "Hoy entreno en casa": solo en días de solo especialización. */
+  atHome: boolean;
   specialization: SpecializationItem[];
   gym: GymPlan | null;
   notices: Notice[];
@@ -107,11 +125,15 @@ export function getTodayPlan(date: IsoDate, ctx: PlanContext): TodayPlan {
   const exercisesById = indexExercises(ctx.exercises);
   const { phase, block, week } = findBlockPosition(date, ctx.blocks);
   const notices: Notice[] = [];
+  const isSpecialization = phase === 'especializacion' && block !== null && week !== null;
+  const hasGym = routineForDate(date, ctx.routines) !== null;
+  const dayKind: DayKind = hasGym ? 'gym' : isSpecialization ? 'solo_especializacion' : 'descanso';
+  const atHome = dayKind === 'solo_especializacion' && ctx.atHomeDate === date;
 
   const specialization =
-    phase === 'especializacion' && block && week !== null
+    isSpecialization && block && week !== null
       ? block.muscles.map((muscle) =>
-          planMuscle({ muscle, block, week, date, ctx, exercisesById, notices }),
+          planMuscle({ muscle, block, week, date, atHome, ctx, exercisesById, notices }),
         )
       : [];
 
@@ -147,6 +169,8 @@ export function getTodayPlan(date: IsoDate, ctx: PlanContext): TodayPlan {
     phase,
     block,
     week,
+    dayKind,
+    atHome,
     specialization,
     gym,
     notices,
@@ -164,11 +188,12 @@ function planMuscle(params: {
   block: Block;
   week: number;
   date: IsoDate;
+  atHome: boolean;
   ctx: PlanContext;
   exercisesById: ExercisesById;
   notices: Notice[];
 }): SpecializationItem {
-  const { muscle, block, week, date, ctx, exercisesById, notices } = params;
+  const { muscle, block, week, date, atHome, ctx, exercisesById, notices } = params;
   const history = { muscle, blockId: block.id, sessions: ctx.sessions, exercisesById };
   const reasons: string[] = [];
   let schedule: CalvesSchedule = 'diario';
@@ -267,8 +292,18 @@ function planMuscle(params: {
     muscle,
     letter,
     avoidExerciseIds: pain?.adjustNextSession?.avoidExerciseIds,
+    atHome: atHome ? { exercisesById } : undefined,
   });
   const exercise = picked ? exercisesById.get(picked.exerciseId) : undefined;
+  if (atHome && !picked && pickRotationExercise({ rotation: ctx.rotation, muscle, letter })) {
+    notices.push({
+      code: 'sin_variante_casa',
+      level: 'aviso',
+      message: `${muscleLabel(muscle)}: ninguna letra de la rotación se puede hacer en casa. Márcala en Programa.`,
+      muscle,
+    });
+    return item('bloqueado');
+  }
   if (!picked || !exercise) {
     notices.push({
       code: 'rotacion_incompleta',
@@ -278,6 +313,8 @@ function planMuscle(params: {
     });
     return item('bloqueado');
   }
+
+  if (atHome) reasons.push('Hoy en casa: variante que se hace con mancuernas.');
 
   let sets = setsPerDayForWeek(week);
   if (pain?.adjustNextSession) {
@@ -308,13 +345,10 @@ function planGym(params: {
   notices: Notice[];
 }): GymPlan | null {
   const { date, phase, block, ctx, exercisesById, notices } = params;
-  const weekday = isoWeekday(date);
-  const routine = ctx.routines.find((r) => r.weekdays.includes(weekday));
+  const routine = routineForDate(date, ctx.routines);
   if (!routine) return null;
 
-  let adjustment = NO_ADJUSTMENT;
-  if (block && phase === 'especializacion') adjustment = block.routineAdjustments.specialization[routine.kind];
-  if (block && phase === 'mantenimiento') adjustment = block.routineAdjustments.maintenance[routine.kind];
+  const adjustment = gymAdjustment({ phase, block, kind: routine.kind, physioOkCalves: ctx.physioOkCalves });
 
   if (routine.exercises.length === 0) {
     notices.push({
@@ -333,5 +367,57 @@ function planGym(params: {
         : null,
   }));
 
-  return { routine, adjusted: adjustment !== NO_ADJUSTMENT, exercises };
+  return { routine, adjusted: hasAdjustment(adjustment), exercises };
+}
+
+/** La plantilla del día (la primera que tenga ese día de la semana). */
+export function routineForDate(date: IsoDate, routines: Routine[]): Routine | null {
+  const weekday = isoWeekday(date);
+  return routines.find((r) => r.weekdays.includes(weekday)) ?? null;
+}
+
+/** Cuándo va cada músculo de la especialización dentro del día. */
+export type Placement = 'inicio' | 'final';
+
+/**
+ * "Orden dentro de la sesión": hombro lateral y gemelos al inicio, con
+ * energía; bíceps y tríceps al final en los días de upper, para no restarle
+ * fuerza a dominadas, remos y presses. En el resto de días, cualquier orden
+ * (se dejan al inicio).
+ */
+export function specializationPlacement(muscle: Muscle, routine: Routine | null): Placement {
+  if (routine?.kind === 'upper' && (muscle === 'biceps' || muscle === 'triceps')) return 'final';
+  return 'inicio';
+}
+
+/** "Solo especialización · 10–15 min" (sábado: después de natación). */
+export function soloSpecializationText(weekday: number): string {
+  return weekday === 6 ? 'Solo especialización, después de natación' : 'Solo especialización · 10–15 min';
+}
+
+export function describeDay(plan: Pick<TodayPlan, 'date' | 'dayKind'>): string | null {
+  if (plan.dayKind !== 'solo_especializacion') return null;
+  return soloSpecializationText(isoWeekday(plan.date));
+}
+
+export interface TypicalDay {
+  /** 1 = lunes … 7 = domingo */
+  weekday: number;
+  routine: Routine | null;
+  text: string;
+}
+
+/**
+ * "Semana tipo" durante un bloque: los días con plantilla llevan la
+ * plantilla + especialización; el resto (mié, sáb y dom) solo especialización.
+ */
+export function typicalWeek(routines: Routine[]): TypicalDay[] {
+  return [1, 2, 3, 4, 5, 6, 7].map((weekday) => {
+    const routine = routines.find((r) => r.weekdays.includes(weekday)) ?? null;
+    return {
+      weekday,
+      routine,
+      text: routine ? `${routine.name} + especialización` : soloSpecializationText(weekday),
+    };
+  });
 }

@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { Alert, View } from 'react-native';
 
 import {
+  emptyExerciseForm,
   EQUIPMENT_OPTIONS,
   exerciseToForm,
+  HOME_OK_OPTIONS,
   validateExerciseForm,
   type ExerciseForm as ExerciseFormValues,
   type ExerciseInput,
@@ -31,17 +33,7 @@ export function ExerciseForm({
   onCancel?: () => void;
 }) {
   const [form, setForm] = useState<ExerciseFormValues>(() =>
-    initial
-      ? exerciseToForm(initial)
-      : {
-          name: '',
-          muscle: defaultMuscle ?? null,
-          equipment: null,
-          repMin: '',
-          repMax: '',
-          loadIncrementKg: '',
-          techniqueNote: '',
-        },
+    initial ? exerciseToForm(initial) : emptyExerciseForm(defaultMuscle ?? null),
   );
   const [saving, setSaving] = useState(false);
   const update = (patch: Partial<ExerciseFormValues>) => setForm((f) => ({ ...f, ...patch }));
@@ -91,6 +83,25 @@ export function ExerciseForm({
             />
           ))}
         </Row>
+      </View>
+
+      <View style={{ gap: 4 }}>
+        <Label>¿Es compuesto?</Label>
+        <Row wrap>
+          <Chip label="Sí" selected={form.isCompound === true} onPress={() => update({ isCompound: true })} />
+          <Chip label="No" selected={form.isCompound === false} onPress={() => update({ isCompound: false })} />
+        </Row>
+        <Muted>En los bloques de especialización los compuestos restan 1 serie; los aislamientos quedan igual.</Muted>
+      </View>
+
+      <View style={{ gap: 4 }}>
+        <Label>¿Se puede en casa con mancuernas?</Label>
+        <Row wrap>
+          {HOME_OK_OPTIONS.map((o) => (
+            <Chip key={o.value} label={o.label} selected={form.homeOk === o.value} onPress={() => update({ homeOk: o.value })} />
+          ))}
+        </Row>
+        <Muted>Con «Hoy entreno en casa», la rotación salta a los que se pueden hacer en casa.</Muted>
       </View>
 
       <Row style={{ alignItems: 'flex-start' }}>

@@ -18,11 +18,12 @@ import RecetaScreen from '../../app/receta/[id]';
 import { createTestDb } from '../db/__tests__/testDb';
 import { migrateDbIfNeeded } from '../db/database';
 import { createRecipe, listRecipes, loadDietTargets, loadMealEntries } from '../repositories/dietRepository';
-import { createExercise, getLoadIncrements } from '../repositories/exerciseRepository';
+import { getExercise, getLoadIncrements } from '../repositories/exerciseRepository';
 import { listMeasurements } from '../repositories/measurementRepository';
 import { loadRoutines } from '../repositories/planRepository';
-import { addRoutineExercise } from '../repositories/routineRepository';
+import { removeRoutineExercise } from '../repositories/routineRepository';
 import { loadSetsForDate } from '../repositories/sessionRepository';
+import { getAtHomeDate } from '../repositories/settingsRepository';
 import { useRestTimer } from '../store/restTimer';
 
 let mockDb: ReturnType<typeof createTestDb>;
@@ -40,19 +41,8 @@ jest.mock('expo-router', () => ({
 
 const mockRouter = jest.requireMock<{ router: Record<'push' | 'back' | 'navigate', jest.Mock> }>('expo-router').router;
 
-const bench = {
-  name: 'Press banca',
-  muscle: 'pecho',
-  equipment: 'barra' as const,
-  repMin: 6,
-  repMax: 10,
-  loadIncrementKg: 2.5,
-  isBodyweight: false,
-  techniqueNote: null,
-};
-
-async function upperId() {
-  return (await loadRoutines(mockDb)).find((r) => r.kind === 'upper')!.id;
+async function upperA() {
+  return (await loadRoutines(mockDb)).find((r) => r.name === 'Upper A')!;
 }
 
 beforeEach(async () => {
@@ -91,12 +81,16 @@ afterEach(() => {
 
 describe('Entrenar', () => {
   it('registra una serie, arranca el descanso y la muestra', async () => {
-    await addRoutineExercise(mockDb, await upperId(), await createExercise(mockDb, bench), 4);
     await render(<EntrenarScreen />);
 
     expect(await screen.findByText('A · Elevación lateral en polea')).toBeTruthy();
+    // Orden: hombro lateral antes del Upper A (ajustado por E1), bíceps después
+    expect(screen.getByText('Especialización · semana 1 · antes de Upper A')).toBeTruthy();
+    expect(screen.getByText('Upper A')).toBeTruthy();
+    expect(screen.getByText('Especialización · semana 1 · después de Upper A')).toBeTruthy();
     expect(screen.getByText('Press banca')).toBeTruthy();
-    expect(screen.getByText('Upper')).toBeTruthy();
+    expect(screen.getByText('Nota: Compuesto, RIR 2–3, descanso 2–3 min')).toBeTruthy();
+    expect(screen.queryByText('Elevaciones laterales cable')).toBeNull();
 
     // Primera tarjeta: elevación lateral (sin historial → peso vacío)
     await fireEvent.changeText(screen.getAllByLabelText('Peso (kg)')[0]!, '5');
@@ -123,29 +117,53 @@ describe('Entrenar', () => {
   });
 
   it('plantilla vacía: lo dice y ofrece editarla, aunque haya especialización', async () => {
+    const upper = await upperA();
+    for (const e of upper.exercises) await removeRoutineExercise(mockDb, e.id);
     await render(<EntrenarScreen />);
-    expect(await screen.findByText(/Hoy toca Upper, pero la plantilla está vacía/)).toBeTruthy();
+    expect(await screen.findByText(/Hoy toca Upper A, pero la plantilla está vacía/)).toBeTruthy();
     expect(screen.getByText('A · Elevación lateral en polea')).toBeTruthy();
     await fireEvent.press(screen.getAllByText('Editar plantilla')[0]!);
-    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/plantilla/[id]', params: { id: String(await upperId()) } });
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/plantilla/[id]', params: { id: String(upper.id) } });
   });
 });
 
 describe('Plantilla', () => {
-  it('cambia días y series, y abre el selector para agregar', async () => {
-    const id = await upperId();
-    await addRoutineExercise(mockDb, id, await createExercise(mockDb, bench), 3);
+  it('muestra la rutina base con sus series por fase', async () => {
+    mockParams = { id: String((await upperA()).id) };
+    await render(<PlantillaScreen />);
+    expect(await screen.findByText('1. Press banca')).toBeTruthy();
+    expect(screen.getByText('Pecho · 6–8 reps · compuesto')).toBeTruthy();
+    expect(screen.getByText('Compuesto, RIR 2–3, descanso 2–3 min')).toBeTruthy();
+    expect(screen.getByText('Series por fase')).toBeTruthy();
+    expect(screen.getByText('E1: especialización de hombro lateral y bíceps (bloques 1 y 3).')).toBeTruthy();
+    expect(screen.getByText('Sin el visto bueno del fisio, los gemelos se quedan como en M.')).toBeTruthy();
+  });
+
+  it('cambia días, series, reps y nota, y abre el selector para agregar', async () => {
+    const { id } = await upperA();
     mockParams = { id: String(id) };
     await render(<PlantillaScreen />);
 
     expect(await screen.findByText('1. Press banca')).toBeTruthy();
-    await fireEvent.press(screen.getByText('M')); // martes
-    await fireEvent.press(screen.getByLabelText('Más'));
+    await fireEvent.press(screen.getAllByText('M')[0]!); // martes (la otra «M» es la columna de la tabla por fase)
+    await fireEvent.press(screen.getAllByLabelText('Más')[0]!);
     await waitFor(async () => {
       const upper = (await loadRoutines(mockDb)).find((r) => r.id === id)!;
-      expect(upper.weekdays).toEqual([1, 2, 4]);
-      expect(upper.exercises[0]?.targetSets).toBe(4);
+      expect(upper.weekdays).toEqual([1, 2]);
+      expect(upper.exercises[0]?.targetSets).toBe(5);
     });
+
+    await fireEvent.press(screen.getByLabelText('Reps y nota de Press banca'));
+    expect(screen.getByLabelText('Reps mín.').props.value).toBe('6');
+    await fireEvent.changeText(screen.getByLabelText('Reps mín.'), '5');
+    await fireEvent.changeText(screen.getByLabelText('Reps máx.'), '6');
+    await fireEvent.changeText(screen.getByLabelText('Nota'), 'Pausa abajo');
+    await fireEvent.press(screen.getByText('Guardar'));
+    await waitFor(async () => {
+      const first = (await loadRoutines(mockDb)).find((r) => r.id === id)!.exercises[0]!;
+      expect([first.repMin, first.repMax, first.note]).toEqual([5, 6, 'Pausa abajo']);
+    });
+    expect(await screen.findByText('Pecho · 5–6 reps · compuesto')).toBeTruthy();
 
     await fireEvent.press(screen.getByText('Agregar ejercicio'));
     expect(mockRouter.push).toHaveBeenCalledWith({
@@ -156,8 +174,8 @@ describe('Plantilla', () => {
 });
 
 describe('Elegir ejercicio', () => {
-  it('crea un ejercicio nuevo y lo agrega a la plantilla', async () => {
-    const id = await upperId();
+  it('crea un ejercicio nuevo (pregunta si es compuesto) y lo agrega a la plantilla', async () => {
+    const { id } = await upperA();
     mockParams = { destino: 'plantilla', routineId: String(id) };
     await render(<ElegirEjercicioScreen />);
 
@@ -169,11 +187,19 @@ describe('Elegir ejercicio', () => {
     await fireEvent.changeText(screen.getByLabelText('Reps máx.'), '12');
     expect(screen.getByLabelText('Subir de a (kg)').props.value).toBe('2,5');
     await fireEvent.press(screen.getByText('Crear y usar'));
+    expect(Alert.alert).toHaveBeenCalledWith(
+      'Revisa el ejercicio',
+      'Indica si es compuesto (en los bloques los compuestos restan 1 serie).',
+    );
+    await fireEvent.press(screen.getAllByText('Sí')[0]!); // ¿Es compuesto?
+    await fireEvent.press(screen.getByText('Crear y usar'));
 
     expect(mockRouter.back).toHaveBeenCalled();
     const upper = (await loadRoutines(mockDb)).find((r) => r.id === id)!;
-    expect(upper.exercises).toHaveLength(1);
-    expect(upper.exercises[0]?.targetSets).toBe(3);
+    expect(upper.exercises).toHaveLength(9);
+    const added = upper.exercises.at(-1)!;
+    expect(added.targetSets).toBe(3);
+    expect(await getExercise(mockDb, added.exerciseId)).toMatchObject({ name: 'Remo con barra', isCompound: true, homeOk: 'no' });
   });
 
   it('rotación: pone el ejercicio elegido en la letra', async () => {
@@ -209,7 +235,7 @@ describe('Ajustes', () => {
     await fireEvent.press(screen.getByText('Guardar incrementos'));
     expect((await getLoadIncrements(mockDb)).polea).toBe(1.25);
     expect(Alert.alert).toHaveBeenCalledWith('Guardado', expect.stringMatching(/^Se actualizaron \d+ ejercicios/));
-    expect(screen.getByText(/base de datos v3$/)).toBeTruthy();
+    expect(screen.getByText(/base de datos v4$/)).toBeTruthy();
   });
 });
 
@@ -222,14 +248,33 @@ describe('Hoy y Programa', () => {
     expect(mockRouter.navigate).toHaveBeenCalledWith('/entrenar');
   });
 
-  it('Programa muestra plantillas, rotación y bloques con sus ajustes', async () => {
+  it('Hoy un miércoles: solo especialización y "Hoy entreno en casa"', async () => {
+    jest.setSystemTime(new Date('2027-01-06T15:00:00Z'));
+    await render(<HoyScreen />);
+    expect(await screen.findByText('Solo especialización · 10–15 min')).toBeTruthy();
+    expect(screen.queryByText('Hoy no es día de gimnasio.')).toBeNull();
+    expect(screen.getByText('A · Elevación lateral en polea')).toBeTruthy();
+
+    await fireEvent(screen.getByLabelText('Hoy entreno en casa'), 'valueChange', true);
+    expect(await screen.findByText('B · Elevación lateral con mancuernas')).toBeTruthy();
+    expect(await getAtHomeDate(mockDb)).toBe('2027-01-06');
+  });
+
+  it('Programa muestra plantillas, semana tipo, rotación y bloques con sus ajustes', async () => {
     await render(<ProgramaScreen />);
     expect(await screen.findByText('Rotación A–D')).toBeTruthy();
     expect(screen.getByText('A · Elevación lateral en polea')).toBeTruthy();
+    expect(screen.getByText('15–20 reps · en casa: con banco')).toBeTruthy(); // D · Y-raise
     expect(screen.getByText('Ahora: semana 1 de 5')).toBeTruthy();
-    expect(screen.getAllByText(/Upper: Sin hombro lateral y bíceps/).length).toBe(2);
-    await fireEvent.press(screen.getByText('Upper'));
-    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/plantilla/[id]', params: { id: String(await upperId()) } });
+    expect(screen.getByText('Upper A + especialización')).toBeTruthy();
+    expect(screen.getByText('Solo especialización, después de natación')).toBeTruthy();
+    expect(
+      screen.getAllByText('Upper y lower: Sin hombro lateral y bíceps · Compuestos −1 serie por ejercicio').length,
+    ).toBe(2);
+    // Sin visto bueno del fisio, en E2 los gemelos del lower no se quitan
+    expect(screen.getAllByText('Upper y lower: Sin tríceps · Compuestos −1 serie por ejercicio').length).toBe(2);
+    await fireEvent.press(screen.getByText('Upper A'));
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/plantilla/[id]', params: { id: String((await upperA()).id) } });
   });
 });
 

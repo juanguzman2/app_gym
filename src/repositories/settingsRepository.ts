@@ -20,3 +20,14 @@ export async function getPhysioOkCalves(db: SqlDb): Promise<boolean> {
 export async function setPhysioOkCalves(db: SqlDb, ok: boolean): Promise<void> {
   await setSetting(db, SETTING_KEYS.physioOkCalves, ok ? 'true' : 'false');
 }
+
+/** Día en que se marcó "Hoy entreno en casa" (null si nunca). */
+export async function getAtHomeDate(db: SqlDb): Promise<string | null> {
+  const value = await getSetting(db, SETTING_KEYS.atHomeDate);
+  return value || null;
+}
+
+/** Marca o desmarca "Hoy entreno en casa" para esa fecha. */
+export async function setAtHome(db: SqlDb, date: string, atHome: boolean): Promise<void> {
+  await setSetting(db, SETTING_KEYS.atHomeDate, atHome ? date : '');
+}

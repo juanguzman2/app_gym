@@ -1,18 +1,21 @@
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Alert, View } from 'react-native';
+import { Alert, Switch, View } from 'react-native';
 
 import { APP_VERSION } from '../../src/appInfo';
-import { Banner, Body, Button, Card, Muted, Screen } from '../../src/components/ui';
+import { colors } from '../../src/components/theme';
+import { Banner, Body, Button, Card, Muted, Row, Screen } from '../../src/components/ui';
 import { formatDisplayDate } from '../../src/domain/dates';
+import { formatRepRange } from '../../src/domain/format';
 import { jointLabel, muscleLabel } from '../../src/domain/muscles';
 import { describeRirTarget, SPECIALIZATION_WEEKS } from '../../src/domain/program';
-import type { Notice, SpecializationItem, TodayPlan } from '../../src/domain/todayPlan';
+import { describeDay, type Notice, type SpecializationItem, type TodayPlan } from '../../src/domain/todayPlan';
 import type { Joint, MorningStatus } from '../../src/domain/types';
 import { errorMessage } from '../../src/hooks/useDbData';
 import { useTodayPlan } from '../../src/hooks/useTodayPlan';
 import { advanceBlockMaintenance } from '../../src/repositories/blockRepository';
 import { saveMorningCheck } from '../../src/repositories/morningCheckRepository';
+import { setAtHome } from '../../src/repositories/settingsRepository';
 
 const MORNING_OPTIONS: { status: MorningStatus; label: string }[] = [
   { status: 'mejor', label: 'Mejor' },
@@ -43,6 +46,15 @@ export default function HoyScreen() {
   const answerMorningCheck = async (joint: Joint, status: MorningStatus) => {
     try {
       await saveMorningCheck(db, plan.date, joint, status);
+      await reload();
+    } catch (e) {
+      Alert.alert('No se pudo guardar', errorMessage(e));
+    }
+  };
+
+  const toggleAtHome = async (atHome: boolean) => {
+    try {
+      await setAtHome(db, plan.date, atHome);
       await reload();
     } catch (e) {
       Alert.alert('No se pudo guardar', errorMessage(e));
@@ -117,6 +129,24 @@ export default function HoyScreen() {
 
       {hasWork ? <Button label="Ir a entrenar" variant="primary" onPress={() => router.navigate('/entrenar')} /> : null}
 
+      {plan.dayKind === 'solo_especializacion' ? (
+        <Card title="Hoy no hay upper/lower">
+          <Body>{describeDay(plan)}</Body>
+          <Row>
+            <View style={{ flex: 1 }}>
+              <Body>Hoy entreno en casa</Body>
+              <Muted>Usa la variante de la rotación que se hace con mancuernas en casa.</Muted>
+            </View>
+            <Switch
+              accessibilityLabel="Hoy entreno en casa"
+              value={plan.atHome}
+              onValueChange={(v) => void toggleAtHome(v)}
+              trackColor={{ true: colors.primary }}
+            />
+          </Row>
+        </Card>
+      ) : null}
+
       {plan.specialization.length > 0 ? (
         <Card title="Especialización">
           {plan.specialization.map((item) => (
@@ -134,13 +164,17 @@ export default function HoyScreen() {
                 {e.exercise.name} · {e.sets} {e.sets === 1 ? 'serie' : 'series'}
                 {e.sets !== e.baseSets ? ` (plantilla: ${e.baseSets})` : ''}
               </Body>
-              {e.rirTarget ? <Muted>{describeRirTarget(e.rirTarget)}</Muted> : null}
+              <Muted>
+                {formatRepRange(e.exercise)}
+                {e.note ? ` · ${e.note}` : ''}
+                {e.rirTarget ? ` · ${describeRirTarget(e.rirTarget)}` : ''}
+              </Muted>
             </View>
           ))}
         </Card>
-      ) : (
+      ) : plan.dayKind === 'descanso' ? (
         <Muted>Hoy no es día de gimnasio.</Muted>
-      )}
+      ) : null}
       <Muted>Gym v{APP_VERSION}</Muted>
     </Screen>
   );

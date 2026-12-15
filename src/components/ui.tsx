@@ -9,6 +9,7 @@ import {
   View,
   type KeyboardTypeOptions,
   type StyleProp,
+  type TextStyle,
   type ViewStyle,
 } from 'react-native';
 
@@ -79,8 +80,8 @@ export function Muted({ children }: { children: ReactNode }) {
   return <Text style={styles.muted}>{children}</Text>;
 }
 
-export function Body({ children, bold }: { children: ReactNode; bold?: boolean }) {
-  return <Text style={[styles.body, bold && styles.bold]}>{children}</Text>;
+export function Body({ children, bold, style }: { children: ReactNode; bold?: boolean; style?: StyleProp<TextStyle> }) {
+  return <Text style={[styles.body, bold && styles.bold, style]}>{children}</Text>;
 }
 
 export type BannerTone = 'info' | 'aviso' | 'alerta' | 'ok';

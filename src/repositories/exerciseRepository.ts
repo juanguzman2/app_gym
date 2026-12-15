@@ -17,8 +17,9 @@ export async function getExercise(db: SqlDb, id: number): Promise<Exercise | nul
 
 export async function createExercise(db: SqlDb, input: ExerciseInput): Promise<number> {
   const { lastInsertRowId } = await db.runAsync(
-    `INSERT INTO exercises (name, muscle, rep_min, rep_max, technique_note, load_increment_kg, is_bodyweight, equipment)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO exercises (name, muscle, rep_min, rep_max, technique_note, load_increment_kg, is_bodyweight, equipment,
+       is_compound, home_ok)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     exerciseParams(input),
   );
   return lastInsertRowId;
@@ -27,7 +28,7 @@ export async function createExercise(db: SqlDb, input: ExerciseInput): Promise<n
 export async function updateExercise(db: SqlDb, id: number, input: ExerciseInput): Promise<void> {
   await db.runAsync(
     `UPDATE exercises SET name = ?, muscle = ?, rep_min = ?, rep_max = ?, technique_note = ?,
-       load_increment_kg = ?, is_bodyweight = ?, equipment = ?
+       load_increment_kg = ?, is_bodyweight = ?, equipment = ?, is_compound = ?, home_ok = ?
      WHERE id = ?`,
     [...exerciseParams(input), id],
   );
@@ -43,6 +44,8 @@ function exerciseParams(input: ExerciseInput) {
     input.loadIncrementKg,
     input.isBodyweight ? 1 : 0,
     input.equipment,
+    input.isCompound ? 1 : 0,
+    input.homeOk,
   ];
 }
 

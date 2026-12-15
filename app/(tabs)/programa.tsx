@@ -1,16 +1,18 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
+import { colors } from '../../src/components/theme';
 import { Banner, Body, Button, Card, Divider, LinkRow, Muted, Row, Screen } from '../../src/components/ui';
 import { findBlockPosition, sortBlocks } from '../../src/domain/blocks';
-import { describeWeekdays, formatDisplayDate, todayInBogota } from '../../src/domain/dates';
+import { describeWeekdays, formatDisplayDate, isoWeekday, todayInBogota, weekdayShort } from '../../src/domain/dates';
 import { formatRepRange } from '../../src/domain/format';
 import { muscleLabel } from '../../src/domain/muscles';
 import { SPECIALIZATION_WEEKS } from '../../src/domain/program';
 import { rotationTable } from '../../src/domain/rotation';
-import { describeRoutineAdjustment } from '../../src/domain/routineAdjustments';
+import { describeRoutineAdjustment, gymAdjustment } from '../../src/domain/routineAdjustments';
 import { indexExercises } from '../../src/domain/sessions';
-import type { Block, Routine } from '../../src/domain/types';
+import { typicalWeek } from '../../src/domain/todayPlan';
+import type { Block, HomeOk, Routine, RoutineKind } from '../../src/domain/types';
 import { useDbData } from '../../src/hooks/useDbData';
 import { loadPlanContext } from '../../src/repositories/planRepository';
 
@@ -44,6 +46,23 @@ export default function ProgramaScreen() {
         ))}
       </Card>
 
+      <Card title="Semana tipo (durante los bloques)">
+        {typicalWeek(ctx.routines).map((day) => (
+          <Row key={day.weekday}>
+            <Body bold style={{ width: 44 }}>
+              {weekdayShort(day.weekday)}
+            </Body>
+            <Body style={{ flex: 1, color: isoWeekday(today) === day.weekday ? colors.primary : colors.text }}>
+              {day.text}
+            </Body>
+          </Row>
+        ))}
+        <Muted>
+          Hombro lateral y gemelos al inicio; bíceps y tríceps al final en los días de upper. Los días sin gym puedes
+          marcar «Hoy entreno en casa» en Hoy.
+        </Muted>
+      </Card>
+
       <Card title="Rotación A–D">
         <Muted>Toca un ejercicio para editarlo o «Cambiar» para poner otro en esa letra.</Muted>
         {rotationTable(ctx.rotation, byId).map((row, i) => (
@@ -54,7 +73,7 @@ export default function ProgramaScreen() {
               <LinkRow
                 key={letter}
                 title={`${letter} · ${exercise?.name ?? 'Sin ejercicio'}`}
-                subtitle={exercise ? formatRepRange(exercise) : undefined}
+                subtitle={exercise ? `${formatRepRange(exercise)} · en casa: ${HOME_LABELS[exercise.homeOk]}` : undefined}
                 onPress={() =>
                   exercise
                     ? router.push({ pathname: '/ejercicio/[id]', params: { id: String(exercise.id) } })
@@ -85,6 +104,7 @@ export default function ProgramaScreen() {
           <BlockRow
             key={block.id}
             block={block}
+            physioOkCalves={ctx.physioOkCalves}
             current={position.block?.id === block.id}
             phaseLine={
               position.block?.id === block.id
@@ -119,8 +139,23 @@ function routineSummary(r: Routine): string {
   return `${describeWeekdays(r.weekdays)} · ${content}`;
 }
 
-function BlockRow({ block, current, phaseLine }: { block: Block; current: boolean; phaseLine: string | null }) {
-  const adj = block.routineAdjustments;
+const HOME_LABELS: Record<HomeOk, string> = { si: 'sí', no: 'no', con_banco: 'con banco' };
+
+function BlockRow({
+  block,
+  current,
+  phaseLine,
+  physioOkCalves,
+}: {
+  block: Block;
+  current: boolean;
+  phaseLine: string | null;
+  physioOkCalves: boolean;
+}) {
+  const describe = (phase: 'especializacion' | 'mantenimiento', kind: RoutineKind) =>
+    describeRoutineAdjustment(gymAdjustment({ phase, block, kind, physioOkCalves }), muscleLabel).join(' · ');
+  const upper = describe('especializacion', 'upper');
+  const lower = describe('especializacion', 'lower');
   return (
     <Card highlighted={current}>
       <Row>
@@ -135,11 +170,15 @@ function BlockRow({ block, current, phaseLine }: { block: Block; current: boolea
       <Muted>
         Mantenimiento: {formatDisplayDate(block.maintStartDate)} → {formatDisplayDate(block.maintEndDate)}
       </Muted>
-      <Body>Upper: {describeRoutineAdjustment(adj.specialization.upper, muscleLabel).join(' · ')}</Body>
-      <Body>Lower: {describeRoutineAdjustment(adj.specialization.lower, muscleLabel).join(' · ')}</Body>
-      <Muted>
-        En mantenimiento: {describeRoutineAdjustment(adj.maintenance.upper, muscleLabel).join(' · ')}
-      </Muted>
+      {upper === lower ? (
+        <Body>Upper y lower: {upper}</Body>
+      ) : (
+        <>
+          <Body>Upper: {upper}</Body>
+          <Body>Lower: {lower}</Body>
+        </>
+      )}
+      <Muted>En mantenimiento: {describe('mantenimiento', 'upper')}</Muted>
     </Card>
   );
 }

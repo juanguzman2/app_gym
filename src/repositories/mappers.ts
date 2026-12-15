@@ -3,10 +3,12 @@ import type {
   BlockRoutineAdjustments,
   Equipment,
   Exercise,
+  HomeOk,
   MorningCheck,
   MorningStatus,
   RotationEntry,
   RotationLetter,
+  RoutineAdjustment,
   RoutineKind,
   SessionSet,
   SessionType,
@@ -21,6 +23,8 @@ export interface ExerciseRow {
   technique_note: string | null;
   load_increment_kg: number;
   is_bodyweight: number;
+  is_compound: number;
+  home_ok: string;
   equipment: string | null;
 }
 
@@ -34,8 +38,14 @@ export function toExercise(row: ExerciseRow): Exercise {
     techniqueNote: row.technique_note,
     loadIncrementKg: row.load_increment_kg,
     isBodyweight: row.is_bodyweight === 1,
+    isCompound: row.is_compound === 1,
+    homeOk: toHomeOk(row.home_ok),
     equipment: row.equipment as Equipment | null,
   };
+}
+
+function toHomeOk(value: string): HomeOk {
+  return value === 'si' || value === 'con_banco' ? value : 'no';
 }
 
 export interface BlockRow {
@@ -60,7 +70,32 @@ export function toBlock(row: BlockRow): Block {
     maintStartDate: row.maint_start_date,
     maintEndDate: row.maint_end_date,
     muscles: JSON.parse(row.muscles) as string[],
-    routineAdjustments: JSON.parse(row.routine_adjustments) as BlockRoutineAdjustments,
+    routineAdjustments: toBlockAdjustments(JSON.parse(row.routine_adjustments) as BlockRoutineAdjustments),
+  };
+}
+
+/** Los ajustes guardados antes de la v4 no traen `setDeltaCompound`: era el mismo delta para todos. */
+function toAdjustment(raw: Partial<RoutineAdjustment>): RoutineAdjustment {
+  const setDeltaOthers = raw.setDeltaOthers ?? 0;
+  return {
+    removeMuscles: raw.removeMuscles ?? [],
+    setOverrideByMuscle: raw.setOverrideByMuscle ?? {},
+    setDeltaByMuscle: raw.setDeltaByMuscle ?? {},
+    setDeltaCompound: raw.setDeltaCompound ?? setDeltaOthers,
+    setDeltaOthers,
+  };
+}
+
+function toBlockAdjustments(raw: BlockRoutineAdjustments): BlockRoutineAdjustments {
+  return {
+    specialization: {
+      upper: toAdjustment(raw.specialization.upper),
+      lower: toAdjustment(raw.specialization.lower),
+    },
+    maintenance: {
+      upper: toAdjustment(raw.maintenance.upper),
+      lower: toAdjustment(raw.maintenance.lower),
+    },
   };
 }
 
@@ -87,6 +122,9 @@ export interface RoutineExerciseRow {
   exercise_id: number;
   sort_order: number;
   target_sets: number;
+  rep_min: number | null;
+  rep_max: number | null;
+  notes: string | null;
 }
 
 export function routineKind(kind: string): RoutineKind {

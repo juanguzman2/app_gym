@@ -15,9 +15,17 @@ export interface LoggedSet extends SessionSet {
  */
 export async function saveSet(
   db: SqlDb,
-  params: { date: IsoDate; type: SessionType; blockId: number | null; exerciseId: number; set: SetInput },
+  params: {
+    date: IsoDate;
+    type: SessionType;
+    blockId: number | null;
+    exerciseId: number;
+    /** "Hoy entreno en casa": se anota en la sesión. */
+    atHome?: boolean;
+    set: SetInput;
+  },
 ): Promise<number> {
-  const { date, type, blockId, exerciseId, set } = params;
+  const { date, type, blockId, exerciseId, atHome = false, set } = params;
   let setId = 0;
   await db.withTransactionAsync(async () => {
     const existing = await db.getFirstAsync<{ id: number }>(
@@ -28,6 +36,7 @@ export async function saveSet(
       existing?.id ??
       (await db.runAsync('INSERT INTO sessions (date, type, block_id) VALUES (?, ?, ?)', [date, type, blockId]))
         .lastInsertRowId;
+    if (atHome) await db.runAsync('UPDATE sessions SET at_home = 1 WHERE id = ?', [sessionId]);
     const next = await db.getFirstAsync<{ n: number }>(
       'SELECT COALESCE(MAX(set_number), 0) + 1 AS n FROM session_sets WHERE session_id = ? AND exercise_id = ?',
       [sessionId, exerciseId],

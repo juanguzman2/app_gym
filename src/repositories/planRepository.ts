@@ -18,11 +18,11 @@ import {
   type SessionRow,
   type SessionSetRow,
 } from './mappers';
-import { getPhysioOkCalves } from './settingsRepository';
+import { getAtHomeDate, getPhysioOkCalves } from './settingsRepository';
 
 /** Carga todo lo que necesita `getTodayPlan`. Los datos de una persona caben en memoria. */
 export async function loadPlanContext(db: SqlDb): Promise<PlanContext> {
-  const [blocks, rotation, exercises, routines, sessions, morningChecks, physioOkCalves] =
+  const [blocks, rotation, exercises, routines, sessions, morningChecks, physioOkCalves, atHomeDate] =
     await Promise.all([
       db.getAllAsync<BlockRow>('SELECT * FROM blocks ORDER BY number', []),
       db.getAllAsync<RotationRow>('SELECT muscle, letter, exercise_id FROM block_rotation', []),
@@ -31,6 +31,7 @@ export async function loadPlanContext(db: SqlDb): Promise<PlanContext> {
       loadSessions(db),
       db.getAllAsync<MorningCheckRow>('SELECT date, joint, status FROM morning_checks', []),
       getPhysioOkCalves(db),
+      getAtHomeDate(db),
     ]);
 
   return {
@@ -41,6 +42,7 @@ export async function loadPlanContext(db: SqlDb): Promise<PlanContext> {
     sessions,
     morningChecks: morningChecks.map(toMorningCheck),
     physioOkCalves,
+    atHomeDate,
   };
 }
 
@@ -48,7 +50,8 @@ export async function loadRoutines(db: SqlDb): Promise<Routine[]> {
   const [routines, items] = await Promise.all([
     db.getAllAsync<RoutineRow>('SELECT * FROM routines ORDER BY id', []),
     db.getAllAsync<RoutineExerciseRow>(
-      'SELECT id, routine_id, exercise_id, sort_order, target_sets FROM routine_exercises ORDER BY sort_order, id',
+      `SELECT id, routine_id, exercise_id, sort_order, target_sets, rep_min, rep_max, notes
+       FROM routine_exercises ORDER BY sort_order, id`,
       [],
     ),
   ]);
@@ -64,6 +67,9 @@ export async function loadRoutines(db: SqlDb): Promise<Routine[]> {
         exerciseId: i.exercise_id,
         sortOrder: i.sort_order,
         targetSets: i.target_sets,
+        repMin: i.rep_min,
+        repMax: i.rep_max,
+        note: i.notes,
       })),
   }));
 }

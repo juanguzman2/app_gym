@@ -1,4 +1,10 @@
-import { getTodayPlan, type PlanContext } from '../todayPlan';
+import {
+  describeDay,
+  getTodayPlan,
+  specializationPlacement,
+  typicalWeek,
+  type PlanContext,
+} from '../todayPlan';
 import { BLOCKS, EXERCISES, LOWER, ROTATION, session, sets, UPPER } from './fixtures';
 
 function ctx(overrides: Partial<PlanContext> = {}): PlanContext {
@@ -10,6 +16,7 @@ function ctx(overrides: Partial<PlanContext> = {}): PlanContext {
     sessions: [],
     morningChecks: [],
     physioOkCalves: false,
+    atHomeDate: null,
     ...overrides,
   };
 }
@@ -22,7 +29,7 @@ describe('getTodayPlan (regla 1)', () => {
     expect(plan.specialization).toEqual([]);
     expect(plan.gym?.routine.name).toBe('Lower');
     expect(plan.gym?.adjusted).toBe(false);
-    expect(plan.gym?.exercises.map((e) => e.sets)).toEqual([4, 3, 4]);
+    expect(plan.gym?.exercises.map((e) => e.sets)).toEqual([4, 3, 4, 3]);
     expect(plan.notices[0]?.message).toBe('El programa de especialización empieza el 3 ene 2027.');
   });
 
@@ -79,10 +86,24 @@ describe('getTodayPlan (regla 1)', () => {
       ['triceps', 'toca'],
       ['gemelos', 'descanso'],
     ]);
-    // Lower del martes sin gemelos
+    // Lower del martes sin gemelos (los reemplaza la especialización)
     const tuesday = getTodayPlan('2027-02-16', base);
     expect(tuesday.specialization[1]).toMatchObject({ status: 'toca', letter: 'B' });
-    expect(tuesday.gym?.exercises.map((e) => e.exercise.muscle)).toEqual(['piernas', 'piernas']);
+    expect(tuesday.gym?.exercises.map((e) => [e.exercise.muscle, e.sets])).toEqual([
+      ['cuadriceps', 3],
+      ['cuadriceps', 3],
+      ['abdomen', 3],
+    ]);
+  });
+
+  it('bloque 2 sin visto bueno: los gemelos del lower se quedan como en la rutina base (regla 7)', () => {
+    const tuesday = getTodayPlan('2027-02-16', ctx());
+    expect(tuesday.gym?.exercises.map((e) => [e.exercise.muscle, e.sets])).toEqual([
+      ['cuadriceps', 3],
+      ['cuadriceps', 3],
+      ['gemelos', 4],
+      ['abdomen', 3],
+    ]);
   });
 
   it('semana 3 de gemelos: 4 series a 1 en reserva', () => {
@@ -118,14 +139,15 @@ describe('getTodayPlan (regla 1)', () => {
     );
   });
 
-  it('mantenimiento: Upper normal con tríceps a 3 y 1–2 RIR en los músculos del bloque', () => {
+  it('mantenimiento: la plantilla sin cambios y 1–2 RIR en los músculos del bloque', () => {
     // 8 feb 2027 es lunes
     const plan = getTodayPlan('2027-02-08', ctx());
     expect(plan.phase).toBe('mantenimiento');
     expect(plan.specialization).toEqual([]);
+    expect(plan.gym?.adjusted).toBe(false);
+    expect(plan.gym?.exercises.map((e) => e.sets)).toEqual(UPPER.exercises.map((e) => e.targetSets));
     const triceps = plan.gym?.exercises.find((e) => e.exercise.muscle === 'triceps');
     const biceps = plan.gym?.exercises.find((e) => e.exercise.muscle === 'biceps');
-    expect(triceps?.sets).toBe(3);
     expect(biceps?.rirTarget).toEqual({ kind: 'reserve', min: 1, max: 2, noFailure: true });
     expect(triceps?.rirTarget).toBeNull();
   });
@@ -139,5 +161,74 @@ describe('getTodayPlan (regla 1)', () => {
   it('check de la mañana si ayer hubo dolor', () => {
     const sessions = [session('2027-01-03', [...sets(1, 5, 15, 2, 1), ...sets(5, 8, 12)])];
     expect(getTodayPlan('2027-01-04', ctx({ sessions })).pendingMorningChecks).toEqual(['hombro']);
+  });
+});
+
+describe('días sin upper/lower: miércoles, sábado y domingo', () => {
+  it('en un bloque son de solo especialización', () => {
+    const wednesday = getTodayPlan('2027-01-06', ctx());
+    expect(wednesday.dayKind).toBe('solo_especializacion');
+    expect(wednesday.gym).toBeNull();
+    expect(wednesday.specialization.map((s) => s.status)).toEqual(['toca', 'toca']);
+    expect(describeDay(wednesday)).toBe('Solo especialización · 10–15 min');
+    expect(describeDay(getTodayPlan('2027-01-09', ctx()))).toBe('Solo especialización, después de natación');
+    expect(getTodayPlan('2027-01-10', ctx()).dayKind).toBe('solo_especializacion'); // domingo
+  });
+
+  it('con plantilla es día de gym; fuera de los bloques, descanso', () => {
+    expect(getTodayPlan('2027-01-04', ctx()).dayKind).toBe('gym');
+    expect(getTodayPlan('2027-02-10', ctx()).dayKind).toBe('descanso'); // miércoles de mantenimiento
+    expect(describeDay(getTodayPlan('2027-02-10', ctx()))).toBeNull();
+  });
+
+  it('"Hoy entreno en casa": salta a la letra que se hace en casa (regla 2)', () => {
+    const plan = getTodayPlan('2027-01-06', ctx({ atHomeDate: '2027-01-06' }));
+    expect(plan.atHome).toBe(true);
+    // Hombro lateral: A (polea) no → B (mancuernas); bíceps: A con banco sirve
+    expect(plan.specialization.map((s) => [s.muscle, s.letter, s.exercise?.id])).toEqual([
+      ['hombro_lateral', 'B', 2],
+      ['biceps', 'A', 5],
+    ]);
+    expect(plan.specialization[0]?.reasons).toContain('Hoy en casa: variante que se hace con mancuernas.');
+  });
+
+  it('en casa con tríceps: solo las flexiones cerradas (D)', () => {
+    const plan = getTodayPlan('2027-02-17', ctx({ atHomeDate: '2027-02-17' }));
+    expect(plan.specialization[0]).toMatchObject({ muscle: 'triceps', letter: 'D', status: 'toca' });
+  });
+
+  it('en casa sin ninguna letra que se pueda: avisa', () => {
+    const exercises = EXERCISES.map((e) => (e.id === 12 ? { ...e, homeOk: 'no' as const } : e));
+    const plan = getTodayPlan('2027-02-17', ctx({ exercises, atHomeDate: '2027-02-17' }));
+    expect(plan.specialization[0]?.status).toBe('bloqueado');
+    expect(plan.notices.map((n) => n.code)).toContain('sin_variante_casa');
+  });
+
+  it('"en casa" solo vale ese día y no en días de gym', () => {
+    expect(getTodayPlan('2027-01-09', ctx({ atHomeDate: '2027-01-06' })).atHome).toBe(false);
+    expect(getTodayPlan('2027-01-04', ctx({ atHomeDate: '2027-01-04' })).atHome).toBe(false);
+  });
+
+  it('semana tipo: plantilla + especialización o solo especialización', () => {
+    expect(typicalWeek([UPPER, LOWER]).map((d) => d.text)).toEqual([
+      'Upper + especialización',
+      'Lower + especialización',
+      'Solo especialización · 10–15 min',
+      'Upper + especialización',
+      'Lower + especialización',
+      'Solo especialización, después de natación',
+      'Solo especialización · 10–15 min',
+    ]);
+  });
+});
+
+describe('orden dentro de la sesión', () => {
+  it('bíceps y tríceps al final en upper; hombro lateral y gemelos al inicio', () => {
+    expect(specializationPlacement('biceps', UPPER)).toBe('final');
+    expect(specializationPlacement('triceps', UPPER)).toBe('final');
+    expect(specializationPlacement('hombro_lateral', UPPER)).toBe('inicio');
+    expect(specializationPlacement('gemelos', LOWER)).toBe('inicio');
+    expect(specializationPlacement('biceps', LOWER)).toBe('inicio');
+    expect(specializationPlacement('biceps', null)).toBe('inicio');
   });
 });

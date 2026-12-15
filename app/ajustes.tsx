@@ -83,7 +83,7 @@ export default function AjustesScreen() {
         <Row>
           <View style={{ flex: 1 }}>
             <Body>El fisio dio el visto bueno</Body>
-            <Muted>Sin esto, los gemelos no aparecen en el plan.</Muted>
+            <Muted>Sin esto no hay gemelos de especialización y los gemelos del lower se quedan como en la rutina base.</Muted>
           </View>
           <Switch
             value={data.physioOk}

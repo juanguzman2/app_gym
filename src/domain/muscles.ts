@@ -12,6 +12,7 @@ const MUSCLE_LABELS: Record<string, string> = {
   cuadriceps: 'Cuádriceps',
   isquios: 'Isquios',
   gluteos: 'Glúteos',
+  abductores: 'Abductores',
   abdomen: 'Abdomen',
 };
 

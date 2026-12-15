@@ -5,7 +5,7 @@
 App personal de Juan, solo para su celular Android (Samsung Galaxy S23 FE), para:
 
 1. **Registrar entrenamientos**: series, peso, repeticiones, cercanía al fallo (RIR) y dolor articular.
-2. **Gestionar rutinas**: su upper/lower de 4 días y un **programa de especialización por bloques** (alta frecuencia, inspirado en el experimento de brazos de Jeff Nippard).
+2. **Gestionar rutinas**: su upper/lower de 4 días (Upper A, Lower A, Upper B, Lower B) y un **programa de especialización por bloques** (alta frecuencia, inspirado en el experimento de brazos de Jeff Nippard).
 3. **Monitorear el cuerpo**: peso corporal y medidas (brazo, pantorrilla, hombros, etc.) con gráficas.
 4. **Guiar la progresión**: la app sugiere qué ejercicio toca, cuántas series, qué peso usar y cuándo parar, siguiendo las reglas de este archivo.
 5. **Dieta**: recetas propias con kcal y macros; al escoger las comidas del día se llenan las barras del objetivo del escenario elegido (déficit, mantenimiento o volumen).
@@ -56,25 +56,30 @@ src/
 
 ```
 exercises
-  id, name, muscle            -- 'hombro_lateral' | 'biceps' | 'triceps' | 'gemelos' | 'pecho' | 'espalda' | 'hombro' | 'piernas' | ...
-  rep_min, rep_max            -- null si es "al fallo técnico"
+  id, name, muscle            -- 'hombro_lateral' | 'biceps' | 'triceps' | 'gemelos' | 'pecho' | 'espalda' | 'hombro'
+                              -- | 'cuadriceps' | 'isquios' | 'gluteos' | 'abductores' | 'abdomen' | ...
+  rep_min, rep_max            -- null si es "al fallo técnico" / "máx"
   technique_note
   load_increment_kg           -- 1 (mancuerna), 2.5 (polea), configurable
   is_bodyweight (bool)
+  is_compound (bool)          -- en los bloques los compuestos restan 1 serie (la app lo pregunta al crear uno)
+  home_ok                     -- 'si' | 'no' | 'con_banco': se puede hacer en casa con mancuernas
   equipment                   -- 'mancuerna' | 'polea' | 'maquina' | 'barra' | 'peso_corporal'
 
-routines                      -- plantillas: Upper, Lower
-  id, name, weekdays          -- ej. Upper: lun y jue; Lower: mar y vie (editable); JSON de días ISO (1 = lunes)
+routines                      -- plantillas: Upper A, Lower A, Upper B, Lower B
+  id, name, weekdays          -- Upper A lun, Lower A mar, Upper B jue, Lower B vie (editable); JSON de días ISO (1 = lunes)
   kind                        -- 'upper' | 'lower' (los ajustes del bloque se aplican por tipo)
 
 routine_exercises
   id, routine_id, exercise_id, sort_order, target_sets
+  rep_min, rep_max            -- reps en esta plantilla si no son las del ejercicio (null = las del ejercicio)
+  notes                       -- nota en esta plantilla ("compuesto, RIR 2–3, descanso 2–3 min")
 
 blocks                        -- bloques del programa de especialización
   id, number, name, start_date, end_date
   maint_start_date, maint_end_date
   muscles                     -- JSON: ['hombro_lateral','biceps']
-  routine_adjustments         -- JSON: ver "Ajustes en el upper/lower"
+  routine_adjustments         -- JSON: ver "Cómo queda cada sesión en cada fase"
 
 block_rotation                -- ejercicios A–D por músculo
   id, muscle, letter ('A'|'B'|'C'|'D'), exercise_id
@@ -82,6 +87,7 @@ block_rotation                -- ejercicios A–D por músculo
 sessions
   id, date, type              -- 'especializacion' | 'upper' | 'lower' | 'mantenimiento'
   block_id (nullable), notes
+  at_home (bool)              -- "Hoy entreno en casa"
 
 session_sets
   id, session_id, exercise_id, set_number
@@ -118,19 +124,67 @@ diet_targets                  -- objetivo diario por escenario
   kcal, protein_g, carbs_g, fat_g
 
 settings
-  key, value                  -- ej. physio_ok_calves, measurement_reminder_time, diet_scenario
+  key, value                  -- ej. physio_ok_calves, measurement_reminder_time, diet_scenario, at_home_date
 ```
 
 ---
 
 ## Datos iniciales (seed)
 
-### Upper/lower actual de Juan
+### Rutina base actual (upper/lower)
 
-- Días de gimnasio: **lunes, martes, jueves y viernes**.
-- **Upper**: pecho (2 ejercicios, 7 series), espalda (2 ejercicios, 7 series), hombro (2 ejercicios, 7 series), bíceps (1 ejercicio, 3 series), tríceps (1 ejercicio, 1 serie).
-- **Lower**: estructura similar. Juan cargará los ejercicios exactos desde la app.
-- Los nombres concretos de los ejercicios del upper/lower **no están definidos aquí**: crea plantillas vacías y una pantalla para editarlas. No inventes ejercicios.
+Días de gimnasio: **lunes Upper A, martes Lower A, jueves Upper B, viernes Lower B**.
+
+#### Upper A
+| Ejercicio | Series×Reps | Músculo · nota |
+|---|---|---|
+| Press banca | 4×6–8 | Pecho · compuesto, RIR 2–3, descanso 2–3 min |
+| Press inclinado mancuernas | 3×8–10 | Pecho · pecho superior |
+| Dominadas | 4×8–10 | Espalda · anchura dorsal |
+| Remo con barra | 3×8–10 | Espalda · grosor |
+| Press militar | 3×8–10 | Hombros · deltoides anterior |
+| Elevaciones laterales cable (dropset al final) | 3×12–15 | Hombros · punto débil, anchura |
+| Curl bíceps mancuerna | 3×8–12 | Bíceps · RIR 1–2 |
+| Extensión tríceps polea baja | 3×10–12 | Tríceps · RIR 1–2 |
+
+#### Lower A
+| Ejercicio | Series×Reps | Músculo · nota |
+|---|---|---|
+| Sentadilla | 4×6–8 | Cuádriceps · compuesto, descanso 2–3 min |
+| Prensa | 3×10–12 | Cuádriceps · volumen |
+| Extensión de cuádriceps | 3×12–15 | Cuádriceps · tensión en estiramiento |
+| Abductores | 4×12–15 | — |
+| Gemelo en prensa | 4×8–12 | Gemelos · punto débil |
+| Gemelo sentado | 3×12–15 | Gemelos · segundo estímulo |
+| Crunch | 4×12–15 | Abdomen · con carga |
+| Plancha | 3×máx | Abdomen · antiflexión |
+| Curl femoral sentado bilateral | 4×10–12 | Isquios |
+
+#### Upper B
+| Ejercicio | Series×Reps | Músculo · nota |
+|---|---|---|
+| Press inclinado barra | 4×6–8 | Pecho · superior, compuesto |
+| Aperturas / pec deck | 3×12–15 | Pecho · estiramiento |
+| Remo en máquina | 4×10–12 | Espalda · grosor |
+| Pull-over | 3×10–12 | Espalda · estiramiento dorsal |
+| Elevaciones laterales cable (dropset al final) | 3×15–20 | Hombros · punto débil, más reps |
+| Deltoide posterior | 3×15–20 | Hombros · posterior |
+| Curl martillo | 3×10–12 | Bíceps · brazo/antebrazo |
+| Tríceps sobre hombro polea | 3×10–12 | Tríceps |
+
+#### Lower B
+| Ejercicio | Series×Reps | Músculo · nota |
+|---|---|---|
+| Peso muerto rumano | 4×8–10 | Isquios · cadera, estiramiento |
+| Hip thrust | 3×10–12 | Glúteos |
+| Curl femoral sentado | 4×10–12 | Isquios · aislamiento |
+| Prensa pies altos | 3×12–15 | Isquios · glúteo/femoral |
+| Extensión de cuádriceps | 3×12–15 | Cuádriceps |
+| Gemelo sentado | 4×12–15 | Gemelos · punto débil |
+| Gemelo de pie | 3×10–15 | Gemelos · gastrocnemio |
+| Elevación de piernas | 4×12–15 | Abdomen inferior |
+
+Se cargan con la migración v4 (`SEED_V4_ROUTINES` en `src/db/seedData.ts`). Juan los edita desde Programa.
 
 ### Programa de especialización (6 meses)
 
@@ -153,40 +207,102 @@ Cada bloque: **5 semanas de especialización a diario + 1 semana de mantenimient
 | Mantenimiento | — | ≈6 (2 sesiones × 3, dentro del upper/lower) | 1–2 en reserva |
 
 **Gemelos, excepciones**:
-- Bloque 2: en **días alternos** (~4 por semana) → 8 / 12 / 16 series por semana.
+- Bloque 2: en **días alternos** (~4 por semana) → 8 / 12 / 16 series por semana. *(Pendiente: el CLAUDE.md nuevo de Juan pide 4 / 5 / 6 series por sesión en días alternos ≈ 14 / 17 / 21 por semana, y en el bloque 4 a diario 2 / 3 / 4; ver `docs/decisiones.md` #24. No cambiar sin preguntarle.)*
 - Bloque 4: a diario **solo si** el bloque 2 terminó sin molestias en el Aquiles (ver reglas). Si no, siguen en días alternos.
 - Ningún bloque de gemelos empieza sin que `settings.physio_ok_calves = true` (Juan lo confirma en la app: "el fisio dio el visto bueno").
 
 ### Ejercicios por músculo (rotación A–D)
 
-| Músculo | Letra | Ejercicio | Reps | Técnica |
-|---|---|---|---|---|
-| Hombro lateral | A | Elevación lateral en polea | 12–15 | Polea a la altura de la mano; sube hasta la altura del hombro |
-| Hombro lateral | B | Elevación lateral con mancuernas | 15–20 | Torso un poco inclinado al frente, sin balanceo |
-| Hombro lateral | C | Elevación lateral en máquina | 10–15 | Pausa de 1 s arriba |
-| Hombro lateral | D | Y-raise en banco inclinado (pecho apoyado) | 15–20 | Brazos en Y, peso muy ligero |
-| Bíceps | A | Curl inclinado con mancuernas | 10–12 | Banco a 45–60°, codos atrás del torso |
-| Bíceps | B | Curl Bayesian en polea | 12–15 | De espaldas a la polea, busca el estiramiento abajo |
-| Bíceps | C | Curl martillo | 8–12 | Sin balancear el torso |
-| Bíceps | D | Curl predicador (barra Z o máquina) | 10–12 | Bajada de 2–3 s |
-| Tríceps | A | Extensión sobre la cabeza en polea | 10–15 | Máximo estiramiento detrás de la cabeza |
-| Tríceps | B | Pushdown con cuerda | 12–15 | Codos pegados, abre la cuerda abajo |
-| Tríceps | C | Press francés con barra Z | 8–12 | Si molesta el codo, cambiar por B |
-| Tríceps | D | Flexiones cerradas | Al fallo técnico (8–25) | Codos pegados al cuerpo |
-| Gemelos | A | Elevación de pie en máquina o Smith | 10–15 | Talón solo hasta la horizontal; 2 s abajo, 1 s pausa arriba |
-| Gemelos | B | Elevación sentado (sóleo) | 15–20 | Sin bajar el talón por debajo de la horizontal |
-| Gemelos | C | Elevación en prensa | 12–15 | Rodillas casi estiradas, recorrido controlado |
-| Gemelos | D | Elevación a una pierna con mancuerna | 10–15 | Apoyo con una mano; empezar por la pierna más débil |
+| Músculo | Letra | Ejercicio | Reps | En casa | Técnica |
+|---|---|---|---|---|---|
+| Hombro lateral | A | Elevación lateral en polea | 12–15 | no | Polea a la altura de la mano; sube hasta la altura del hombro |
+| Hombro lateral | B | Elevación lateral con mancuernas | 15–20 | sí | Torso un poco inclinado al frente, sin balanceo |
+| Hombro lateral | C | Elevación lateral en máquina | 10–15 | no | Pausa de 1 s arriba |
+| Hombro lateral | D | Y-raise en banco inclinado (pecho apoyado) | 15–20 | con banco | Brazos en Y, peso muy ligero |
+| Bíceps | A | Curl inclinado con mancuernas | 10–12 | con banco | Banco a 45–60°, codos atrás del torso |
+| Bíceps | B | Curl Bayesian en polea | 12–15 | no | De espaldas a la polea, busca el estiramiento abajo |
+| Bíceps | C | Curl martillo | 8–12 | sí | Sin balancear el torso |
+| Bíceps | D | Curl predicador (barra Z o máquina) | 10–12 | no | Bajada de 2–3 s |
+| Tríceps | A | Extensión sobre la cabeza en polea | 10–15 | no | Máximo estiramiento detrás de la cabeza |
+| Tríceps | B | Pushdown con cuerda | 12–15 | no | Codos pegados, abre la cuerda abajo |
+| Tríceps | C | Press francés con barra Z | 8–12 | no | Si molesta el codo, cambiar por B |
+| Tríceps | D | Flexiones cerradas | Al fallo técnico (8–25) | sí | Codos pegados al cuerpo |
+| Gemelos | A | Elevación de pie en máquina o Smith | 10–15 | no | Talón solo hasta la horizontal; 2 s abajo, 1 s pausa arriba |
+| Gemelos | B | Elevación sentado (sóleo) | 15–20 | no | Sin bajar el talón por debajo de la horizontal |
+| Gemelos | C | Elevación en prensa | 12–15 | no | Rodillas casi estiradas, recorrido controlado |
+| Gemelos | D | Elevación a una pierna con mancuerna | 10–15 | sí | Apoyo con una mano; empezar por la pierna más débil |
 
 Todos los ejercicios deben poder editarse o reemplazarse desde la app.
 
-### Ajustes en el upper/lower durante cada bloque
+### Cómo queda cada sesión en cada fase
 
-- **Bloques de hombro lateral + bíceps (1 y 3)**: en Upper se quitan el curl y la elevación lateral (se deja el press). Pecho y espalda pasan de 7 a 5 series. En Lower, −1 serie por ejercicio.
-- **Bloques de tríceps + gemelos (2 y 4)**: en Upper se quita el tríceps; en Lower se quitan los gemelos. En el resto, −1 serie por ejercicio.
-- **Semanas de mantenimiento**: upper/lower normal; tríceps sube a 3 series.
+- **E1**: especialización de hombro lateral + bíceps (bloques 1 y 3). **E2**: tríceps + gemelos (bloques 2 y 4). **M**: mantenimiento = la rutina base sin cambios.
+- En cada bloque se quita el trabajo directo de los músculos especializados, los **compuestos** restan 1 serie, y los aislamientos de otros músculos y el abdomen quedan igual. Las reps no cambian.
+- Sin `physio_ok_calves`, en E2 los gemelos del Lower A/B se quedan como en la rutina base.
 
-Implementación: cada ejercicio de la plantilla tiene `muscle`. El bloque activo define qué músculos se ocultan y cuántas series se restan. La sesión de upper/lower del día se genera aplicando esos ajustes sobre la plantilla.
+Series por fase ("—" = se quita; lo reemplaza la especialización del día):
+
+| Upper A | M | E1 | E2 |
+|---|---|---|---|
+| Press banca | 4 | 3 | 3 |
+| Press inclinado mancuernas | 3 | 2 | 2 |
+| Dominadas | 4 | 3 | 3 |
+| Remo con barra | 3 | 2 | 2 |
+| Press militar | 3 | 2 | 2 |
+| Elevaciones laterales cable | 3 | — | 3 |
+| Curl bíceps mancuerna | 3 | — | 3 |
+| Extensión tríceps polea baja | 3 | 3 | — |
+
+| Lower A | M | E1 | E2 |
+|---|---|---|---|
+| Sentadilla | 4 | 3 | 3 |
+| Prensa | 3 | 2 | 2 |
+| Extensión de cuádriceps | 3 | 3 | 3 |
+| Abductores | 4 | 4 | 4 |
+| Gemelo en prensa | 4 | 4 | — |
+| Gemelo sentado | 3 | 3 | — |
+| Crunch | 4 | 4 | 4 |
+| Plancha | 3 | 3 | 3 |
+| Curl femoral sentado bilateral | 4 | 4 | 4 |
+
+| Upper B | M | E1 | E2 |
+|---|---|---|---|
+| Press inclinado barra | 4 | 3 | 3 |
+| Aperturas / pec deck | 3 | 3 | 3 |
+| Remo en máquina | 4 | 3 | 3 |
+| Pull-over | 3 | 3 | 3 |
+| Elevaciones laterales cable | 3 | — | 3 |
+| Deltoide posterior | 3 | 3 | 3 |
+| Curl martillo | 3 | — | 3 |
+| Tríceps sobre hombro polea | 3 | 3 | — |
+
+| Lower B | M | E1 | E2 |
+|---|---|---|---|
+| Peso muerto rumano | 4 | 3 | 3 |
+| Hip thrust | 3 | 2 | 2 |
+| Curl femoral sentado | 4 | 4 | 4 |
+| Prensa pies altos | 3 | 2 | 2 |
+| Extensión de cuádriceps | 3 | 3 | 3 |
+| Gemelo sentado | 4 | 4 | — |
+| Gemelo de pie | 3 | 3 | — |
+| Elevación de piernas | 4 | 4 | 4 |
+
+Implementación: cada ejercicio tiene `muscle` e `is_compound`; el bloque guarda qué músculos se quitan y que los compuestos restan 1. Las tablas no se guardan: se calculan (`routinePhaseTable`) y un test las compara con estas.
+
+### Semana tipo
+
+| Día | E1 (hombro lateral + bíceps) | E2 (tríceps + gemelos) |
+|---|---|---|
+| Lun | Upper A (E1) + especialización | Upper A (E2) + tríceps (+ gemelos si toca) |
+| Mar | Lower A (E1) + especialización | Lower A (E2) + tríceps (+ gemelos si toca) |
+| Mié | **Solo especialización** (10–15 min) | **Solo especialización** |
+| Jue | Upper B (E1) + especialización | Upper B (E2) + tríceps (+ gemelos si toca) |
+| Vie | Lower B (E1) + especialización | Lower B (E2) + tríceps (+ gemelos si toca) |
+| Sáb | **Solo especialización** (después de natación) | **Solo especialización** |
+| Dom | **Solo especialización** | **Solo especialización** |
+
+- **Orden dentro de la sesión**: hombro lateral y gemelos al inicio, con energía; bíceps y tríceps en días de upper al final, para no restarle fuerza a dominadas, remos y presses. En lower y en días de solo especialización, en cualquier orden.
+- **Días sin gimnasio**: si Juan no va al gimnasio el miércoles, sábado o domingo, marca «Hoy entreno en casa» en Hoy: la rotación salta a la siguiente letra que se hace en casa ("sí" o "con banco") y se anota en la sesión.
 
 ### Calendario de mediciones
 
@@ -202,12 +318,14 @@ Cada regla es una función pura con tests. Nombres sugeridos entre paréntesis.
 ### 1. Qué toca hoy (`getTodayPlan(date)`)
 - Encuentra el bloque y la fase (especialización / mantenimiento / fuera del programa).
 - Semana del bloque = `floor(días desde start_date / 7) + 1`.
-- Especialización: para cada músculo del bloque, devuelve el ejercicio, las series y el RIR objetivo.
-- Si el día es de gimnasio, agrega el upper o lower con los ajustes del bloque.
+- Especialización: para cada músculo del bloque, devuelve el ejercicio, las series y el RIR objetivo, todos los días del bloque (incluidos miércoles, sábado y domingo: "solo especialización").
+- Si el día es de gimnasio, agrega la plantilla del día con los ajustes de la fase.
 - Gemelos en días alternos: toca si no se entrenaron ayer.
+- Orden: hombro lateral y gemelos antes de la plantilla; bíceps y tríceps después en días de upper.
 
 ### 2. Rotación (`nextRotationLetter(muscle, blockId)`)
 - A → B → C → D → A, avanzando por **sesiones completadas de ese músculo en el bloque**, no por días de calendario. Si Juan se salta un día, la rotación no se rompe.
+- Con «Hoy entreno en casa», salta a la siguiente letra marcada "sí" o "con banco".
 
 ### 3. Peso inicial (`suggestStartingWeight`)
 - Sin historial de ese ejercicio: no sugerir número. Mostrar: "Elige un peso con el que llegues a {rep_min} reps dejando 2–3 en reserva. Mejor quedarte corto que pasarte."
@@ -229,7 +347,7 @@ Cada regla es una función pura con tests. Nombres sugeridos entre paréntesis.
 - Si se repite 2 días → ese músculo pasa a **días alternos** por el resto del bloque.
 
 ### 7. Aquiles (gemelos) (`evaluateCalves`)
-- Sin `physio_ok_calves` → los gemelos no aparecen en el plan; se muestra: "Pide el visto bueno de tu fisio para empezar los gemelos".
+- Sin `physio_ok_calves` → los gemelos de especialización no aparecen en el plan; se muestra: "Pide el visto bueno de tu fisio para empezar los gemelos". En E2 los gemelos del Lower A/B se quedan como en la rutina base.
 - Si el dolor en gemelos supera 3/10 o el check de `aquiles` sale "peor" → quitar los gemelos del bloque y mostrar: "Coméntaselo a tu fisio".
 - Al empezar el bloque 4: gemelos a diario solo si en el bloque 2 no hubo ninguna serie de gemelos con dolor > 3 ni ningún check de Aquiles "peor". Si no, días alternos.
 
@@ -248,9 +366,9 @@ Cada regla es una función pura con tests. Nombres sugeridos entre paréntesis.
 
 ## Pantallas
 
-1. **Hoy**: fecha, bloque y semana actual, lo que toca (especialización + upper/lower si es día de gym), avisos del motor de reglas y el check de la mañana ("¿cómo amaneciste?" por articulación) si ayer hubo dolor registrado.
+1. **Hoy**: fecha, bloque y semana actual, lo que toca (especialización + plantilla si es día de gym; miércoles, sábado y domingo "solo especialización" con el interruptor «Hoy entreno en casa»), avisos del motor de reglas y el check de la mañana ("¿cómo amaneciste?" por articulación) si ayer hubo dolor registrado.
 2. **Entrenar**: sesión en curso. Por ejercicio: peso sugerido, rango de reps, RIR objetivo y nota de técnica; filas para cada serie (peso, reps, RIR, dolor 0–10). Muestra lo que hizo la vez anterior. Temporizador de descanso simple. Guardar es instantáneo (offline).
-3. **Programa**: los 4 bloques en una línea de tiempo con las fechas, la semana actual resaltada y los ajustes del upper/lower de cada bloque. Editor de plantillas de upper/lower y de la rotación A–D.
+3. **Programa**: las 4 plantillas, la semana tipo, los 4 bloques en una línea de tiempo con las fechas, la semana actual resaltada y los ajustes de cada bloque. Editor de plantillas (series, reps y nota por plantilla, y la tabla de series por fase M/E1/E2) y de la rotación A–D.
 4. **Progreso**: por ejercicio, gráfica de peso × reps de la serie 1 en el tiempo; por músculo, series semanales hechas vs. objetivo.
 5. **Cuerpo**: registrar peso y medidas; gráficas de cada medida con marcas de inicio y fin de cada bloque; próxima fecha de medición. Importar desde la báscula.
 6. **Dieta**: escenario (déficit / mantenimiento / volumen) y barras fijas arriba de kcal, proteína, carbohidratos y grasa. Las comidas de hoy con porciones (de a media). Las recetas, filtrables por comida: al agregar una, las barras se llenan; las que ya no caben en las kcal que quedan se bloquean. Los macros no bloquean, solo avisan. Editor de recetas y de los objetivos de cada escenario.

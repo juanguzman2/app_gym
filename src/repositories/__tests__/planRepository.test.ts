@@ -40,9 +40,17 @@ describe('loadPlanContext + getTodayPlan con la base real', () => {
       ['hombro_lateral', 'A'],
       ['biceps', 'B'],
     ]);
-    // Lunes: Upper vacío hasta que Juan lo cargue
-    expect(plan.gym?.routine.name).toBe('Upper');
-    expect(plan.notices.map((n) => n.code)).toContain('plantilla_vacia');
+    // Lunes: Upper A con los ajustes de E1 (sin elevaciones laterales ni curl)
+    expect(plan.gym?.routine.name).toBe('Upper A');
+    expect(plan.gym?.exercises.map((e) => [e.exercise.name, e.sets])).toEqual([
+      ['Press banca', 3],
+      ['Press inclinado mancuernas', 2],
+      ['Dominadas', 3],
+      ['Remo con barra', 2],
+      ['Press militar', 2],
+      ['Extensión tríceps polea baja', 3],
+    ]);
+    expect(plan.notices.map((n) => n.code)).not.toContain('plantilla_vacia');
   });
 
   it('gemelos aparecen después de confirmar el visto bueno del fisio', async () => {

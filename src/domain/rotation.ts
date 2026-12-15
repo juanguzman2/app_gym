@@ -1,5 +1,5 @@
 import { blockMuscleSessions, type ExercisesById } from './sessions';
-import type { Exercise, IsoDate, Muscle, RotationEntry, RotationLetter, Session } from './types';
+import type { Exercise, HomeOk, IsoDate, Muscle, RotationEntry, RotationLetter, Session } from './types';
 
 export const ROTATION_LETTERS: readonly RotationLetter[] = ['A', 'B', 'C', 'D'];
 
@@ -30,23 +30,36 @@ export function exerciseIdForLetter(
   return rotation.find((r) => r.muscle === muscle && r.letter === letter)?.exerciseId ?? null;
 }
 
+/** Se puede hacer en casa con mancuernas ("sí" o "con banco"). */
+export function canDoAtHome(homeOk: HomeOk): boolean {
+  return homeOk === 'si' || homeOk === 'con_banco';
+}
+
 /**
- * Ejercicio de la rotación para hoy. Si el que toca está en `avoidExerciseIds`
- * (por dolor), avanza a la siguiente letra que no lo esté.
+ * Ejercicio de la rotación para hoy.
+ * - Si el que toca está en `avoidExerciseIds` (por dolor), avanza a la
+ *   siguiente letra que no lo esté (si todas lo están, se queda con la primera).
+ * - Con `atHome`, solo sirven las letras que se hacen en casa (regla 2):
+ *   salta a la siguiente marcada "sí" o "con banco"; si no hay, null.
  */
 export function pickRotationExercise(params: {
   rotation: RotationEntry[];
   muscle: Muscle;
   letter: RotationLetter;
   avoidExerciseIds?: number[];
+  atHome?: { exercisesById: ReadonlyMap<number, Pick<Exercise, 'homeOk'>> };
 }): { letter: RotationLetter; exerciseId: number } | null {
-  const { rotation, muscle, letter, avoidExerciseIds = [] } = params;
+  const { rotation, muscle, letter, avoidExerciseIds = [], atHome } = params;
   const start = ROTATION_LETTERS.indexOf(letter);
   let fallback: { letter: RotationLetter; exerciseId: number } | null = null;
   for (let i = 0; i < ROTATION_LETTERS.length; i++) {
     const candidate = letterAt(start + i);
     const exerciseId = exerciseIdForLetter(rotation, muscle, candidate);
     if (exerciseId === null) continue;
+    if (atHome) {
+      const exercise = atHome.exercisesById.get(exerciseId);
+      if (!exercise || !canDoAtHome(exercise.homeOk)) continue;
+    }
     fallback ??= { letter: candidate, exerciseId };
     if (!avoidExerciseIds.includes(exerciseId)) return { letter: candidate, exerciseId };
   }

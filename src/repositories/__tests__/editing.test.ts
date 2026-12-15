@@ -16,10 +16,13 @@ import {
   addRoutineExercise,
   moveRoutineExercise,
   removeRoutineExercise,
+  replaceRoutineExercise,
   setRotationExercise,
+  setRoutineExerciseDetails,
   setRoutineExerciseSets,
   setRoutineWeekdays,
 } from '../routineRepository';
+import { setAtHome } from '../settingsRepository';
 import { deleteSet, loadSetsForDate, loadSorenessForDate, saveSet, setSoreness } from '../sessionRepository';
 
 const bench = {
@@ -30,6 +33,8 @@ const bench = {
   repMax: 10,
   loadIncrementKg: 2.5,
   isBodyweight: false,
+  isCompound: true,
+  homeOk: 'no' as const,
   techniqueNote: null,
 };
 
@@ -42,20 +47,22 @@ describe('edición con la base real', () => {
   });
   afterEach(() => db.close());
 
-  async function upperId() {
-    const routines = await loadRoutines(db);
-    return routines.find((r) => r.kind === 'upper')!.id;
+  /** Upper A sin los ejercicios de la rutina base, para probar desde cero. */
+  async function emptyUpperA() {
+    const upper = (await loadRoutines(db)).find((r) => r.name === 'Upper A')!;
+    for (const e of upper.exercises) await removeRoutineExercise(db, e.id);
+    return upper.id;
   }
 
   it('crea y edita ejercicios', async () => {
     const id = await createExercise(db, bench);
     await updateExercise(db, id, { ...bench, name: 'Press banca plano', techniqueNote: 'Escápulas atrás' });
     expect(await getExercise(db, id)).toMatchObject({ id, name: 'Press banca plano', techniqueNote: 'Escápulas atrás' });
-    expect((await listExercises(db)).length).toBe(17);
+    expect((await listExercises(db)).length).toBe(46); // 16 de la rotación + 29 de la rutina base + este
   });
 
   it('plantilla: agregar, series, reordenar, quitar y días', async () => {
-    const routineId = await upperId();
+    const routineId = await emptyUpperA();
     const a = await createExercise(db, bench);
     const b = await createExercise(db, { ...bench, name: 'Remo con barra', muscle: 'espalda' });
     const c = await createExercise(db, { ...bench, name: 'Press militar', muscle: 'hombro' });
@@ -79,12 +86,50 @@ describe('edición con la base real', () => {
   });
 
   it('la plantilla editada aparece en el plan con los ajustes del bloque', async () => {
-    const routineId = await upperId();
+    const routineId = await emptyUpperA();
     const a = await createExercise(db, bench);
     await addRoutineExercise(db, routineId, a, 4);
-    // Lunes 4 ene 2027, bloque 1: pecho 4 → 3 series
+    // Lunes 4 ene 2027, bloque 1: compuesto 4 → 3 series
     const plan = getTodayPlan('2027-01-04', await loadPlanContext(db));
     expect(plan.gym?.exercises.map((e) => [e.exercise.name, e.sets])).toEqual([['Press banca', 3]]);
+  });
+
+  it('reps y nota por plantilla: se guardan y el plan las usa', async () => {
+    const upper = (await loadRoutines(db)).find((r) => r.name === 'Upper A')!;
+    const first = upper.exercises[0]!;
+    await setRoutineExerciseDetails(db, first.id, { repMin: 5, repMax: 6, note: 'Pausa abajo' });
+    const plan = getTodayPlan('2027-02-08', await loadPlanContext(db)); // lunes de mantenimiento
+    const bench = plan.gym?.exercises[0];
+    expect([bench?.exercise.name, bench?.exercise.repMin, bench?.exercise.repMax, bench?.note]).toEqual([
+      'Press banca',
+      5,
+      6,
+      'Pausa abajo',
+    ]);
+    // Cambiar el ejercicio vuelve a sus reps
+    const other = (await listExercises(db)).find((e) => e.name === 'Dominadas')!;
+    await replaceRoutineExercise(db, first.id, other.id);
+    const entry = (await loadRoutines(db)).find((r) => r.id === upper.id)!.exercises[0]!;
+    expect([entry.repMin, entry.repMax, entry.note]).toEqual([null, null, 'Pausa abajo']);
+  });
+
+  it('en casa: se guarda por día y la serie lo anota en la sesión', async () => {
+    await setAtHome(db, '2027-01-06', true);
+    expect(getTodayPlan('2027-01-06', await loadPlanContext(db)).atHome).toBe(true);
+    expect(getTodayPlan('2027-01-09', await loadPlanContext(db)).atHome).toBe(false); // otro día
+    const curl = (await listExercises(db)).find((e) => e.name === 'Curl martillo')!;
+    await saveSet(db, {
+      date: '2027-01-06',
+      type: 'especializacion',
+      blockId: 1,
+      exerciseId: curl.id,
+      atHome: true,
+      set: { weightKg: 12, reps: 10, rir: 2, pain: null },
+    });
+    const row = await db.getFirstAsync<{ at_home: number }>("SELECT at_home FROM sessions WHERE date = '2027-01-06'", []);
+    expect(row?.at_home).toBe(1);
+    await setAtHome(db, '2027-01-06', false);
+    expect(getTodayPlan('2027-01-06', await loadPlanContext(db)).atHome).toBe(false);
   });
 
   it('cambia el ejercicio de una letra de la rotación', async () => {

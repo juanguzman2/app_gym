@@ -52,6 +52,6 @@ npx expo run:android --variant release --device
 - [x] 3. `src/domain/` con todas las reglas y sus tests
 - [x] 4. Pantallas Hoy y Entrenar (registro de series, sugerencias, la vez anterior, agujetas y temporizador)
 - [ ] 5. Pantalla Cuerpo: registro manual hecho; faltan las gráficas y el import de la báscula
-- [ ] 6. Programa hecho (bloques, editor de plantillas, rotación A–D y ejercicios); falta Progreso
+- [ ] 6. Programa hecho (bloques, semana tipo, plantillas Upper A/B y Lower A/B con series por fase, rotación A–D y ejercicios); falta Progreso
 - [ ] 7. Notificaciones y respaldo (en Ajustes ya se editan el visto bueno del fisio y los incrementos)
 - [x] Dieta: recetas con kcal y macros, comidas del día con barras, bloqueo por kcal y 3 escenarios

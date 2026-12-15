@@ -76,6 +76,7 @@ export function WorkoutExerciseCard({
         type: section.sessionType,
         blockId: section.blockId,
         exerciseId: exercise.id,
+        atHome: section.atHome,
         set: result.value,
       });
       setReps('');
@@ -87,7 +88,7 @@ export function WorkoutExerciseCard({
       const warning = painWarning({
         muscle: item.muscle,
         pain: result.value.pain,
-        specialization: section.key === 'especializacion',
+        specialization: section.sessionType === 'especializacion',
       });
       if (warning) Alert.alert('Dolor', warning);
     } catch (e) {
@@ -130,6 +131,7 @@ export function WorkoutExerciseCard({
         {formatRepRange(exercise)}
         {item.rirTarget ? ` · ${describeRirTarget(item.rirTarget)}` : ''}
       </Muted>
+      {item.note ? <Muted>Nota: {item.note}</Muted> : null}
       {exercise.techniqueNote ? <Muted>Técnica: {exercise.techniqueNote}</Muted> : null}
       {item.reasons.map((r) => (
         <Banner key={r} tone="aviso">
