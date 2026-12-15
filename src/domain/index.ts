@@ -14,3 +14,5 @@ export * from './sessions';
 export * from './soreness';
 export * from './todayPlan';
 export * from './types';
+export * from './forms';
+export * from './workout';

@@ -40,6 +40,8 @@ export interface Exercise {
 export type RoutineKind = 'upper' | 'lower';
 
 export interface RoutineExercise {
+  /** id de la fila en routine_exercises */
+  id: number;
   exerciseId: number;
   sortOrder: number;
   targetSets: number;

@@ -82,6 +82,7 @@ export interface RoutineRow {
 }
 
 export interface RoutineExerciseRow {
+  id: number;
   routine_id: number;
   exercise_id: number;
   sort_order: number;

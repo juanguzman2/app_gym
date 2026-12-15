@@ -9,7 +9,16 @@ const MUSCLE_LABELS: Record<string, string> = {
   espalda: 'Espalda',
   hombro: 'Hombro',
   piernas: 'Piernas',
+  cuadriceps: 'Cuádriceps',
+  isquios: 'Isquios',
+  gluteos: 'Glúteos',
+  abdomen: 'Abdomen',
 };
+
+/** Opciones del selector de músculo, en el orden en que se muestran. */
+export const MUSCLE_OPTIONS: { value: Muscle; label: string }[] = Object.entries(MUSCLE_LABELS).map(
+  ([value, label]) => ({ value, label }),
+);
 
 export function muscleLabel(muscle: Muscle): string {
   return MUSCLE_LABELS[muscle] ?? muscle;

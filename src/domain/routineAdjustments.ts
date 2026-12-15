@@ -65,3 +65,42 @@ export function programRoutineAdjustments(muscles: Muscle[]): BlockRoutineAdjust
     maintenance: { upper: maintenance, lower: maintenance },
   };
 }
+
+/** Series totales por músculo de una sesión planeada (para revisar la plantilla). */
+export function setsByMuscle(planned: PlannedExercise[]): { muscle: Muscle; sets: number }[] {
+  const totals = new Map<Muscle, number>();
+  for (const p of planned) totals.set(p.exercise.muscle, (totals.get(p.exercise.muscle) ?? 0) + p.sets);
+  return [...totals].map(([muscle, sets]) => ({ muscle, sets }));
+}
+
+/** Frases para mostrar el ajuste de un bloque: "Sin bíceps", "Pecho −1 serie por ejercicio"… */
+export function describeRoutineAdjustment(
+  adjustment: RoutineAdjustment,
+  label: (muscle: Muscle) => string,
+): string[] {
+  const lines: string[] = [];
+  if (adjustment.removeMuscles.length > 0) {
+    lines.push(`Sin ${joinWithY(adjustment.removeMuscles.map((m) => label(m).toLowerCase()))}`);
+  }
+  for (const [muscle, sets] of Object.entries(adjustment.setOverrideByMuscle)) {
+    lines.push(`${label(muscle)} a ${sets} series`);
+  }
+  for (const [muscle, delta] of Object.entries(adjustment.setDeltaByMuscle)) {
+    lines.push(`${label(muscle)} ${formatDelta(delta)} por ejercicio`);
+  }
+  if (adjustment.setDeltaOthers !== 0) {
+    const others = lines.length > 0 ? 'El resto' : 'Todo';
+    lines.push(`${others} ${formatDelta(adjustment.setDeltaOthers)} por ejercicio`);
+  }
+  return lines.length > 0 ? lines : ['Sin cambios'];
+}
+
+function joinWithY(items: string[]): string {
+  if (items.length <= 1) return items.join('');
+  return `${items.slice(0, -1).join(', ')} y ${items.at(-1)}`;
+}
+
+function formatDelta(delta: number): string {
+  const n = Math.abs(delta);
+  return `${delta < 0 ? '−' : '+'}${n} ${n === 1 ? 'serie' : 'series'}`;
+}

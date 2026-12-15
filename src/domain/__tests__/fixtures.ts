@@ -121,14 +121,14 @@ export const UPPER: Routine = {
   kind: 'upper',
   weekdays: [1, 4],
   exercises: [
-    { exerciseId: 20, sortOrder: 1, targetSets: 4 },
-    { exerciseId: 21, sortOrder: 2, targetSets: 3 },
-    { exerciseId: 22, sortOrder: 3, targetSets: 4 },
-    { exerciseId: 23, sortOrder: 4, targetSets: 3 },
-    { exerciseId: 24, sortOrder: 5, targetSets: 4 },
-    { exerciseId: 25, sortOrder: 6, targetSets: 3 },
-    { exerciseId: 26, sortOrder: 7, targetSets: 3 },
-    { exerciseId: 27, sortOrder: 8, targetSets: 1 },
+    { id: 1, exerciseId: 20, sortOrder: 1, targetSets: 4 },
+    { id: 2, exerciseId: 21, sortOrder: 2, targetSets: 3 },
+    { id: 3, exerciseId: 22, sortOrder: 3, targetSets: 4 },
+    { id: 4, exerciseId: 23, sortOrder: 4, targetSets: 3 },
+    { id: 5, exerciseId: 24, sortOrder: 5, targetSets: 4 },
+    { id: 6, exerciseId: 25, sortOrder: 6, targetSets: 3 },
+    { id: 7, exerciseId: 26, sortOrder: 7, targetSets: 3 },
+    { id: 8, exerciseId: 27, sortOrder: 8, targetSets: 1 },
   ],
 };
 
@@ -138,9 +138,9 @@ export const LOWER: Routine = {
   kind: 'lower',
   weekdays: [2, 5],
   exercises: [
-    { exerciseId: 30, sortOrder: 1, targetSets: 4 },
-    { exerciseId: 31, sortOrder: 2, targetSets: 3 },
-    { exerciseId: 32, sortOrder: 3, targetSets: 4 },
+    { id: 9, exerciseId: 30, sortOrder: 1, targetSets: 4 },
+    { id: 10, exerciseId: 31, sortOrder: 2, targetSets: 3 },
+    { id: 11, exerciseId: 32, sortOrder: 3, targetSets: 4 },
   ],
 };
 

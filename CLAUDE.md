@@ -281,7 +281,7 @@ Cada regla es una función pura con tests. Nombres sugeridos entre paréntesis.
 
 ```bash
 npx expo start            # desarrollo
-npx jest                  # tests del dominio (y de migraciones con node:sqlite)
+npx jest                  # tests del dominio, repositorios y pantallas (con node:sqlite)
 npx tsc --noEmit          # typecheck
 npx expo run:android --variant release --device   # compila e instala en el celular (USB)
 ```
@@ -289,6 +289,7 @@ npx expo run:android --variant release --device   # compila e instala en el celu
 - Instala dependencias de Expo con `npx expo install <paquete>` (elige la versión compatible con el SDK).
 - Las migraciones viven en `src/db/migrations.ts`: nunca edites una publicada, agrega una nueva al final.
 - Interpretaciones de reglas pendientes de confirmar con Juan: `docs/decisiones.md`.
+- Las pantallas tienen una prueba de humo con base real en `src/__tests__/screens.test.tsx` (Testing Library): si cambias un flujo de edición, actualízala.
 
 ## Convenciones
 

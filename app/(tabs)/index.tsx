@@ -1,13 +1,16 @@
+import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 
 import { Banner, Body, Button, Card, Muted, Screen } from '../../src/components/ui';
 import { formatDisplayDate } from '../../src/domain/dates';
 import { jointLabel, muscleLabel } from '../../src/domain/muscles';
 import { describeRirTarget, SPECIALIZATION_WEEKS } from '../../src/domain/program';
-import type { SpecializationItem, TodayPlan } from '../../src/domain/todayPlan';
+import type { Notice, SpecializationItem, TodayPlan } from '../../src/domain/todayPlan';
 import type { Joint, MorningStatus } from '../../src/domain/types';
+import { errorMessage } from '../../src/hooks/useDbData';
 import { useTodayPlan } from '../../src/hooks/useTodayPlan';
+import { advanceBlockMaintenance } from '../../src/repositories/blockRepository';
 import { saveMorningCheck } from '../../src/repositories/morningCheckRepository';
 
 const MORNING_OPTIONS: { status: MorningStatus; label: string }[] = [
@@ -37,9 +40,55 @@ export default function HoyScreen() {
   if (!plan) return <Screen>{null}</Screen>;
 
   const answerMorningCheck = async (joint: Joint, status: MorningStatus) => {
-    await saveMorningCheck(db, plan.date, joint, status);
-    await reload();
+    try {
+      await saveMorningCheck(db, plan.date, joint, status);
+      await reload();
+    } catch (e) {
+      Alert.alert('No se pudo guardar', errorMessage(e));
+    }
   };
+
+  const confirmAdvanceMaintenance = () => {
+    const block = plan.block;
+    if (!block) return;
+    Alert.alert(
+      'Adelantar mantenimiento',
+      `El bloque ${block.number} pasa a mantenimiento desde hoy. El fin del mantenimiento y los bloques siguientes no cambian.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Adelantar',
+          style: 'destructive',
+          onPress: () =>
+            void advanceBlockMaintenance(db, block.id, plan.date)
+              .then(reload)
+              .catch((e: unknown) => Alert.alert('No se pudo adelantar', errorMessage(e))),
+        },
+      ],
+    );
+  };
+
+  const noticeAction = (n: Notice) => {
+    switch (n.action) {
+      case 'adelantar_mantenimiento':
+        return { label: 'Adelantar mantenimiento', onPress: confirmAdvanceMaintenance };
+      case 'confirmar_fisio':
+        return { label: 'Ir a Ajustes', onPress: () => router.push('/ajustes') };
+      case 'editar_plantilla':
+        return plan.gym
+          ? {
+              label: 'Editar plantilla',
+              onPress: () =>
+                router.push({ pathname: '/plantilla/[id]', params: { id: String(plan.gym?.routine.id) } }),
+            }
+          : undefined;
+      default:
+        return undefined;
+    }
+  };
+
+  const hasWork =
+    plan.specialization.some((s) => s.status === 'toca') || (plan.gym !== null && plan.gym.exercises.length > 0);
 
   return (
     <Screen>
@@ -60,10 +109,12 @@ export default function HoyScreen() {
       ))}
 
       {plan.notices.map((n, i) => (
-        <Banner key={`${n.code}-${n.muscle ?? i}`} tone={n.level}>
+        <Banner key={`${n.code}-${n.muscle ?? i}`} tone={n.level} action={noticeAction(n)}>
           {n.message}
         </Banner>
       ))}
+
+      {hasWork ? <Button label="Ir a entrenar" variant="primary" onPress={() => router.navigate('/entrenar')} /> : null}
 
       {plan.specialization.length > 0 ? (
         <Card title="Especialización">

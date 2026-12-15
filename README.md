@@ -39,7 +39,7 @@ npx expo run:android --variant release --device
 - [x] 1. Proyecto Expo + TypeScript + expo-router + SQLite con migraciones
 - [x] 2. Esquema y seed (bloques, rotación, ejercicios, calendario de mediciones)
 - [x] 3. `src/domain/` con todas las reglas y sus tests
-- [ ] 4. Pantallas Hoy y Entrenar (Hoy ya muestra el plan y el check de la mañana)
-- [ ] 5. Pantalla Cuerpo y el import de la báscula
-- [ ] 6. Progreso y Programa
-- [ ] 7. Notificaciones y respaldo
+- [x] 4. Pantallas Hoy y Entrenar (registro de series, sugerencias, la vez anterior, agujetas y temporizador)
+- [ ] 5. Pantalla Cuerpo: registro manual hecho; faltan las gráficas y el import de la báscula
+- [ ] 6. Programa hecho (bloques, editor de plantillas, rotación A–D y ejercicios); falta Progreso
+- [ ] 7. Notificaciones y respaldo (en Ajustes ya se editan el visto bueno del fisio y los incrementos)

@@ -1,4 +1,10 @@
-import { applyRoutineAdjustment, NO_ADJUSTMENT } from '../routineAdjustments';
+import { muscleLabel } from '../muscles';
+import {
+  applyRoutineAdjustment,
+  describeRoutineAdjustment,
+  NO_ADJUSTMENT,
+  setsByMuscle as summarize,
+} from '../routineAdjustments';
 import { indexExercises } from '../sessions';
 import { BLOCK_1, BLOCK_2, EXERCISES, LOWER, UPPER } from './fixtures';
 import type { PlannedExercise } from '../routineAdjustments';
@@ -65,7 +71,42 @@ describe('mantenimiento', () => {
 });
 
 it('nunca baja de 1 serie un ejercicio que no se quita', () => {
-  const routine = { ...LOWER, exercises: [{ exerciseId: 30, sortOrder: 1, targetSets: 1 }] };
+  const routine = { ...LOWER, exercises: [{ id: 99, exerciseId: 30, sortOrder: 1, targetSets: 1 }] };
   const plan = applyRoutineAdjustment(routine, BLOCK_2.routineAdjustments.specialization.lower, exercisesById);
   expect(plan[0]?.sets).toBe(1);
+});
+
+describe('describeRoutineAdjustment (para la línea de tiempo del Programa)', () => {
+  const label = (m: string) => muscleLabel(m);
+
+  it('bloques de hombro lateral + bíceps', () => {
+    expect(describeRoutineAdjustment(BLOCK_1.routineAdjustments.specialization.upper, label)).toEqual([
+      'Sin hombro lateral y bíceps',
+      'Pecho −1 serie por ejercicio',
+      'Espalda −1 serie por ejercicio',
+    ]);
+    expect(describeRoutineAdjustment(BLOCK_1.routineAdjustments.specialization.lower, label)).toEqual([
+      'Sin hombro lateral y bíceps',
+      'El resto −1 serie por ejercicio',
+    ]);
+  });
+
+  it('mantenimiento y sin ajuste', () => {
+    expect(describeRoutineAdjustment(BLOCK_2.routineAdjustments.maintenance.upper, label)).toEqual([
+      'Tríceps a 3 series',
+    ]);
+    expect(describeRoutineAdjustment(NO_ADJUSTMENT, label)).toEqual(['Sin cambios']);
+    expect(describeRoutineAdjustment({ ...NO_ADJUSTMENT, setDeltaOthers: -2 }, label)).toEqual([
+      'Todo −2 series por ejercicio',
+    ]);
+  });
+});
+
+describe('setsByMuscle (resumen de la plantilla)', () => {
+  it('suma las series por músculo en el orden de la plantilla', () => {
+    expect(summarize(applyRoutineAdjustment(LOWER, NO_ADJUSTMENT, exercisesById))).toEqual([
+      { muscle: 'piernas', sets: 7 },
+      { muscle: 'gemelos', sets: 4 },
+    ]);
+  });
 });

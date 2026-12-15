@@ -1,5 +1,5 @@
 import { blockMuscleSessions, type ExercisesById } from './sessions';
-import type { IsoDate, Muscle, RotationEntry, RotationLetter, Session } from './types';
+import type { Exercise, IsoDate, Muscle, RotationEntry, RotationLetter, Session } from './types';
 
 export const ROTATION_LETTERS: readonly RotationLetter[] = ['A', 'B', 'C', 'D'];
 
@@ -51,4 +51,28 @@ export function pickRotationExercise(params: {
     if (!avoidExerciseIds.includes(exerciseId)) return { letter: candidate, exerciseId };
   }
   return fallback;
+}
+
+/** Orden en que se muestran los músculos de la rotación. */
+const ROTATION_MUSCLE_ORDER: Muscle[] = ['hombro_lateral', 'biceps', 'triceps', 'gemelos'];
+
+export interface RotationTableRow {
+  muscle: Muscle;
+  entries: { letter: RotationLetter; exercise: Exercise | null }[];
+}
+
+/** La rotación A–D agrupada por músculo, para el editor del Programa. */
+export function rotationTable(rotation: RotationEntry[], exercisesById: ExercisesById): RotationTableRow[] {
+  const muscles = [...new Set(rotation.map((r) => r.muscle))].sort((a, b) => {
+    const ia = ROTATION_MUSCLE_ORDER.indexOf(a);
+    const ib = ROTATION_MUSCLE_ORDER.indexOf(b);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+  return muscles.map((muscle) => ({
+    muscle,
+    entries: ROTATION_LETTERS.map((letter) => {
+      const id = exerciseIdForLetter(rotation, muscle, letter);
+      return { letter, exercise: id === null ? null : (exercisesById.get(id) ?? null) };
+    }),
+  }));
 }

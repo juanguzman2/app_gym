@@ -1,4 +1,4 @@
-import { nextRotationLetter, pickRotationExercise } from '../rotation';
+import { nextRotationLetter, pickRotationExercise, rotationTable } from '../rotation';
 import { indexExercises } from '../sessions';
 import { EXERCISES, ROTATION, session, sets } from './fixtures';
 
@@ -53,5 +53,24 @@ describe('pickRotationExercise', () => {
 
   it('null si el músculo no tiene rotación', () => {
     expect(pickRotationExercise({ rotation: ROTATION, muscle: 'pecho', letter: 'A' })).toBeNull();
+  });
+});
+
+describe('rotationTable', () => {
+  it('agrupa A–D por músculo en el orden del programa', () => {
+    const shuffled = [...ROTATION].reverse();
+    const table = rotationTable(shuffled, indexExercises(EXERCISES));
+    expect(table.map((r) => r.muscle)).toEqual(['hombro_lateral', 'biceps', 'triceps', 'gemelos']);
+    expect(table[1]?.entries.map((e) => [e.letter, e.exercise?.id])).toEqual([
+      ['A', 5],
+      ['B', 6],
+      ['C', 7],
+      ['D', 8],
+    ]);
+  });
+
+  it('letra sin ejercicio: null', () => {
+    const table = rotationTable(ROTATION.filter((r) => !(r.muscle === 'biceps' && r.letter === 'D')), indexExercises(EXERCISES));
+    expect(table[1]?.entries[3]).toEqual({ letter: 'D', exercise: null });
   });
 });

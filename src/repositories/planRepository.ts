@@ -48,7 +48,7 @@ export async function loadRoutines(db: SqlDb): Promise<Routine[]> {
   const [routines, items] = await Promise.all([
     db.getAllAsync<RoutineRow>('SELECT * FROM routines ORDER BY id', []),
     db.getAllAsync<RoutineExerciseRow>(
-      'SELECT routine_id, exercise_id, sort_order, target_sets FROM routine_exercises ORDER BY sort_order',
+      'SELECT id, routine_id, exercise_id, sort_order, target_sets FROM routine_exercises ORDER BY sort_order, id',
       [],
     ),
   ]);
@@ -59,7 +59,12 @@ export async function loadRoutines(db: SqlDb): Promise<Routine[]> {
     weekdays: JSON.parse(r.weekdays) as number[],
     exercises: items
       .filter((i) => i.routine_id === r.id)
-      .map((i) => ({ exerciseId: i.exercise_id, sortOrder: i.sort_order, targetSets: i.target_sets })),
+      .map((i) => ({
+        id: i.id,
+        exerciseId: i.exercise_id,
+        sortOrder: i.sort_order,
+        targetSets: i.target_sets,
+      })),
   }));
 }
 
