@@ -1,0 +1,47 @@
+import { addDays, differenceInCalendarDays, format, getISODay, parseISO } from 'date-fns';
+import { es } from 'date-fns/locale';
+
+import type { IsoDate } from './types';
+
+/** Bogotá está en UTC−5 todo el año (sin horario de verano). */
+const BOGOTA_UTC_OFFSET_HOURS = -5;
+
+export function parseIsoDate(date: IsoDate): Date {
+  return parseISO(date);
+}
+
+export function toIsoDate(date: Date): IsoDate {
+  return format(date, 'yyyy-MM-dd');
+}
+
+/** Días de calendario de `from` a `to` (positivo si `to` es posterior). */
+export function daysBetween(from: IsoDate, to: IsoDate): number {
+  return differenceInCalendarDays(parseIsoDate(to), parseIsoDate(from));
+}
+
+export function addDaysIso(date: IsoDate, days: number): IsoDate {
+  return toIsoDate(addDays(parseIsoDate(date), days));
+}
+
+/** 1 = lunes … 7 = domingo. */
+export function isoWeekday(date: IsoDate): number {
+  return getISODay(parseIsoDate(date));
+}
+
+/** "3 ene 2027" */
+export function formatDisplayDate(date: IsoDate): string {
+  return format(parseIsoDate(date), 'd MMM yyyy', { locale: es });
+}
+
+/** Fecha de hoy en America/Bogota, sin depender de la zona del sistema. */
+export function todayInBogota(now: Date = new Date()): IsoDate {
+  const bogota = new Date(now.getTime() + BOGOTA_UTC_OFFSET_HOURS * 60 * 60 * 1000);
+  const y = bogota.getUTCFullYear();
+  const m = String(bogota.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(bogota.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function isWithin(date: IsoDate, start: IsoDate, end: IsoDate): boolean {
+  return date >= start && date <= end;
+}

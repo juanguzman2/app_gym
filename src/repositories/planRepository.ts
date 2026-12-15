@@ -1,0 +1,87 @@
+import type { SqlDb } from '../db/sql';
+import type { PlanContext } from '../domain/todayPlan';
+import type { Routine, Session } from '../domain/types';
+import {
+  routineKind,
+  toBlock,
+  toExercise,
+  toMorningCheck,
+  toRotationEntry,
+  toSessionSet,
+  toSessionType,
+  type BlockRow,
+  type ExerciseRow,
+  type MorningCheckRow,
+  type RotationRow,
+  type RoutineExerciseRow,
+  type RoutineRow,
+  type SessionRow,
+  type SessionSetRow,
+} from './mappers';
+import { getPhysioOkCalves } from './settingsRepository';
+
+/** Carga todo lo que necesita `getTodayPlan`. Los datos de una persona caben en memoria. */
+export async function loadPlanContext(db: SqlDb): Promise<PlanContext> {
+  const [blocks, rotation, exercises, routines, sessions, morningChecks, physioOkCalves] =
+    await Promise.all([
+      db.getAllAsync<BlockRow>('SELECT * FROM blocks ORDER BY number', []),
+      db.getAllAsync<RotationRow>('SELECT muscle, letter, exercise_id FROM block_rotation', []),
+      db.getAllAsync<ExerciseRow>('SELECT * FROM exercises', []),
+      loadRoutines(db),
+      loadSessions(db),
+      db.getAllAsync<MorningCheckRow>('SELECT date, joint, status FROM morning_checks', []),
+      getPhysioOkCalves(db),
+    ]);
+
+  return {
+    blocks: blocks.map(toBlock),
+    rotation: rotation.map(toRotationEntry),
+    exercises: exercises.map(toExercise),
+    routines,
+    sessions,
+    morningChecks: morningChecks.map(toMorningCheck),
+    physioOkCalves,
+  };
+}
+
+export async function loadRoutines(db: SqlDb): Promise<Routine[]> {
+  const [routines, items] = await Promise.all([
+    db.getAllAsync<RoutineRow>('SELECT * FROM routines ORDER BY id', []),
+    db.getAllAsync<RoutineExerciseRow>(
+      'SELECT routine_id, exercise_id, sort_order, target_sets FROM routine_exercises ORDER BY sort_order',
+      [],
+    ),
+  ]);
+  return routines.map((r) => ({
+    id: r.id,
+    name: r.name,
+    kind: routineKind(r.kind),
+    weekdays: JSON.parse(r.weekdays) as number[],
+    exercises: items
+      .filter((i) => i.routine_id === r.id)
+      .map((i) => ({ exerciseId: i.exercise_id, sortOrder: i.sort_order, targetSets: i.target_sets })),
+  }));
+}
+
+export async function loadSessions(db: SqlDb): Promise<Session[]> {
+  const [sessions, sets] = await Promise.all([
+    db.getAllAsync<SessionRow>('SELECT id, date, type, block_id FROM sessions ORDER BY date, id', []),
+    db.getAllAsync<SessionSetRow>(
+      'SELECT session_id, exercise_id, set_number, weight_kg, reps, rir, pain_0_10 FROM session_sets ORDER BY id',
+      [],
+    ),
+  ]);
+  const setsBySession = new Map<number, SessionSetRow[]>();
+  for (const s of sets) {
+    const list = setsBySession.get(s.session_id) ?? [];
+    list.push(s);
+    setsBySession.set(s.session_id, list);
+  }
+  return sessions.map((s) => ({
+    id: s.id,
+    date: s.date,
+    type: toSessionType(s.type),
+    blockId: s.block_id,
+    sets: (setsBySession.get(s.id) ?? []).map(toSessionSet),
+  }));
+}

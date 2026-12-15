@@ -1,0 +1,34 @@
+import { Stack } from 'expo-router';
+import { SQLiteProvider, type SQLiteDatabase } from 'expo-sqlite';
+import { StatusBar } from 'expo-status-bar';
+import { Suspense } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+
+import { colors } from '../src/components/theme';
+import { DATABASE_NAME, migrateDbIfNeeded } from '../src/db/database';
+
+async function initDatabase(db: SQLiteDatabase) {
+  await migrateDbIfNeeded(db);
+}
+
+function Loading() {
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }}>
+      <ActivityIndicator color={colors.primary} />
+    </View>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <SQLiteProvider databaseName={DATABASE_NAME} onInit={initDatabase} useSuspense>
+        <StatusBar style="dark" />
+        <Stack>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="ajustes" options={{ title: 'Ajustes' }} />
+        </Stack>
+      </SQLiteProvider>
+    </Suspense>
+  );
+}
