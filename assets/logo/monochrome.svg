@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+    <defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#3B8BFF"/>
+    <stop offset="0.55" stop-color="#1F5FD6"/>
+    <stop offset="1" stop-color="#0B2A6B"/>
+  </linearGradient>
+  <linearGradient id="arc" x1="0" y1="1" x2="1" y2="0">
+    <stop offset="0" stop-color="#FFB547"/>
+    <stop offset="1" stop-color="#FF6B3D"/>
+  </linearGradient>
+  <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+    <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#061A45" flood-opacity="0.45"/>
+  </filter></defs>
+    
+    
+    <g transform="translate(512 512) scale(0.9)">
+      
+    
+    <circle cx="0" cy="0" r="268" fill="none" stroke="#FFFFFF" stroke-width="46" stroke-linecap="round"
+      stroke-dasharray="1212.4034368733728 1683.893662324129" transform="rotate(130)"/>
+      <g transform="rotate(-32)" ><rect x="-130" y="-23" width="260" height="46" rx="14" fill="#FFFFFF"/><rect x="-142" y="-120" width="60" height="240" rx="20" fill="#FFFFFF"/><rect x="82" y="-120" width="60" height="240" rx="20" fill="#FFFFFF"/><rect x="-201" y="-86" width="50" height="172" rx="18" fill="#FFFFFF"/><rect x="151" y="-86" width="50" height="172" rx="18" fill="#FFFFFF"/><rect x="-226" y="-27" width="34" height="54" rx="12" fill="#FFFFFF"/><rect x="192" y="-27" width="34" height="54" rx="12" fill="#FFFFFF"/></g>
+    </g>
+  </svg>

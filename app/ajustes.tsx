@@ -3,6 +3,8 @@ import { Alert, Switch, View } from 'react-native';
 
 import { colors } from '../src/components/theme';
 import { Banner, Body, Button, Card, Field, Muted, Row, Screen } from '../src/components/ui';
+import { APP_VERSION } from '../src/appInfo';
+import { getSchemaVersion } from '../src/db/database';
 import type { SqlDb } from '../src/db/sql';
 import { EQUIPMENT_OPTIONS, validateLoadIncrement } from '../src/domain/forms';
 import { formatKg } from '../src/domain/format';
@@ -15,8 +17,12 @@ const LOADED_EQUIPMENT = EQUIPMENT_OPTIONS.filter((e) => e.value !== 'peso_corpo
 
 export default function AjustesScreen() {
   const load = useCallback(async (db: SqlDb) => {
-    const [physioOk, increments] = await Promise.all([getPhysioOkCalves(db), getLoadIncrements(db)]);
-    return { physioOk, increments };
+    const [physioOk, increments, schemaVersion] = await Promise.all([
+      getPhysioOkCalves(db),
+      getLoadIncrements(db),
+      getSchemaVersion(db),
+    ]);
+    return { physioOk, increments, schemaVersion };
   }, []);
   const { db, data, error, reload } = useDbData(load);
   const [drafts, setDrafts] = useState<Partial<Record<Equipment, string>>>({});
@@ -113,6 +119,9 @@ export default function AjustesScreen() {
       </Card>
 
       <Banner tone="info">Próximamente: hora del recordatorio de medición y respaldo (exportar/importar).</Banner>
+      <Muted>
+        Gym v{APP_VERSION} · base de datos v{data.schemaVersion}
+      </Muted>
     </Screen>
   );
 }

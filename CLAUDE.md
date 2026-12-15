@@ -25,7 +25,7 @@ Idioma de la interfaz: **español (Colombia)**. Unidades: **kg** y **cm**. Fecha
 - **Notificaciones locales**: `expo-notifications` (recordatorios de medición y de entreno).
 - **Importar/exportar**: `expo-document-picker`, `expo-file-system`, `expo-sharing`, `papaparse` (CSV) y `xlsx` (SheetJS) para Excel.
 - **Tests**: `jest` para toda la lógica de dominio (motor de reglas).
-- Solo Android. Se instala compilando en el PC con el celular por USB, igual que la app de finanzas: `git pull` y `npx expo run:android --variant release --device`.
+- Solo Android. Se instala compilando en el PC con el celular por USB, igual que la app de finanzas: `actualizar.cmd` (hace `git pull`, `npm install`, `expo prebuild` y `npx expo run:android --variant release --device`). Si cambias `app.json` (ícono, versión), sube `version` para que Juan pueda ver en la app qué compilación tiene.
 
 ### Estructura de carpetas
 

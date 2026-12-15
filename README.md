@@ -19,15 +19,26 @@ Los tests de migraciones usan `node:sqlite`, así que necesitan Node 22.13 o má
 
 ## Instalar en el celular
 
-Igual que la app de finanzas: se compila en el PC y se instala por USB.
+Igual que la app de finanzas: se compila en el PC y se instala por USB. Lo más fácil es el script, que hace todos los pasos y se detiene con un mensaje claro si algo falla:
 
 ```powershell
 cd C:\Users\sojua\Desktop\proyectos\app_gym
-git pull
+.\actualizar.cmd
+```
+
+Hace esto (también se puede a mano):
+
+```powershell
+git checkout -- package-lock.json   # npm en Windows a veces lo reescribe y eso bloquea el pull
+git pull --ff-only
+npm install
+npx expo prebuild --platform android --no-install   # lleva a android/ el ícono, el nombre y la versión de app.json
 npx expo run:android --variant release --device
 ```
 
-- Si `git pull` trajo cambios en `package.json`, corre `npm install` antes de compilar (y siempre la primera vez).
+- **Para saber qué versión quedó instalada**: abajo en Hoy dice «Gym v…» y en Ajustes también la versión de la base de datos. Debe coincidir con `version` de `app.json`.
+- **Si el celular sigue mostrando lo de antes**, casi siempre es que `git pull` falló (mira si dijo *error* o *Aborting*) y se compiló el código viejo. `git log -1 --oneline` muestra el último cambio que tienes en el PC.
+- `android/` no está en git: se genera la primera vez. Cambios de `app.json` (ícono, versión, plugins) solo llegan al celular con el paso de `prebuild`.
 - Requisitos: Android Studio con el SDK de Android y el celular conectado por USB con la depuración USB activada.
 - La versión *release* lleva el JS adentro: la app abre sin el PC.
 - Siempre se firma con la misma llave (`debug.keystore` de la plantilla de Expo), así que cada instalación actualiza la anterior sin borrar los datos.

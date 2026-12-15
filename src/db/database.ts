@@ -24,3 +24,9 @@ export async function migrateDbIfNeeded(db: SqlDb): Promise<number> {
   }
   return version;
 }
+
+/** Versión del esquema de la base (la de la última migración aplicada). */
+export async function getSchemaVersion(db: SqlDb): Promise<number> {
+  const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version', []);
+  return row?.user_version ?? 0;
+}

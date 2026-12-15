@@ -209,6 +209,7 @@ describe('Ajustes', () => {
     await fireEvent.press(screen.getByText('Guardar incrementos'));
     expect((await getLoadIncrements(mockDb)).polea).toBe(1.25);
     expect(Alert.alert).toHaveBeenCalledWith('Guardado', expect.stringMatching(/^Se actualizaron \d+ ejercicios/));
+    expect(screen.getByText(/base de datos v3$/)).toBeTruthy();
   });
 });
 
@@ -216,6 +217,7 @@ describe('Hoy y Programa', () => {
   it('Hoy muestra el plan y el botón para entrenar', async () => {
     await render(<HoyScreen />);
     expect(await screen.findByText(/Bloque 1 .* Semana 1 de 5/)).toBeTruthy();
+    expect(screen.getByText(/^Gym v\d+\.\d+\.\d+$/)).toBeTruthy();
     await fireEvent.press(screen.getByText('Ir a entrenar'));
     expect(mockRouter.navigate).toHaveBeenCalledWith('/entrenar');
   });

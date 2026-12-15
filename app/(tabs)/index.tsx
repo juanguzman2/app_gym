@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Alert, View } from 'react-native';
 
+import { APP_VERSION } from '../../src/appInfo';
 import { Banner, Body, Button, Card, Muted, Screen } from '../../src/components/ui';
 import { formatDisplayDate } from '../../src/domain/dates';
 import { jointLabel, muscleLabel } from '../../src/domain/muscles';
@@ -140,6 +141,7 @@ export default function HoyScreen() {
       ) : (
         <Muted>Hoy no es día de gimnasio.</Muted>
       )}
+      <Muted>Gym v{APP_VERSION}</Muted>
     </Screen>
   );
 }
