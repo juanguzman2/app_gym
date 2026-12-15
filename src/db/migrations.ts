@@ -1,3 +1,4 @@
+import { defaultDietTargets } from '../domain/diet';
 import {
   DEFAULT_LOAD_INCREMENTS,
   SEED_BLOCKS,
@@ -5,6 +6,7 @@ import {
   SEED_ROUTINES,
   SEED_SETTINGS,
   seedBlockAdjustments,
+  SETTING_KEYS,
 } from './seedData';
 import type { SqlDb } from './sql';
 
@@ -179,10 +181,61 @@ async function seedV2(db: SqlDb): Promise<void> {
   }
 }
 
+const SCHEMA_V3_DIET = `
+CREATE TABLE recipes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  meal TEXT NOT NULL CHECK (meal IN ('desayuno', 'almuerzo', 'cena', 'snack')),
+  kcal REAL NOT NULL CHECK (kcal > 0),
+  protein_g REAL NOT NULL DEFAULT 0,
+  carbs_g REAL NOT NULL DEFAULT 0,
+  fat_g REAL NOT NULL DEFAULT 0,
+  notes TEXT
+);
+
+-- Copia los valores de la receta: editarla o borrarla no cambia los días pasados.
+CREATE TABLE meal_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  date TEXT NOT NULL,
+  recipe_id INTEGER REFERENCES recipes(id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  meal TEXT NOT NULL CHECK (meal IN ('desayuno', 'almuerzo', 'cena', 'snack')),
+  servings REAL NOT NULL DEFAULT 1 CHECK (servings > 0),
+  kcal REAL NOT NULL,
+  protein_g REAL NOT NULL,
+  carbs_g REAL NOT NULL,
+  fat_g REAL NOT NULL
+);
+CREATE INDEX idx_meal_log_date ON meal_log(date);
+
+CREATE TABLE diet_targets (
+  scenario TEXT PRIMARY KEY CHECK (scenario IN ('deficit', 'mantenimiento', 'volumen')),
+  kcal REAL NOT NULL CHECK (kcal > 0),
+  protein_g REAL NOT NULL,
+  carbs_g REAL NOT NULL,
+  fat_g REAL NOT NULL
+);
+`;
+
+async function dietV3(db: SqlDb): Promise<void> {
+  await db.execAsync(SCHEMA_V3_DIET);
+  for (const t of defaultDietTargets()) {
+    await db.runAsync(
+      'INSERT INTO diet_targets (scenario, kcal, protein_g, carbs_g, fat_g) VALUES (?, ?, ?, ?, ?)',
+      [t.scenario, t.kcal, t.proteinG, t.carbsG, t.fatG],
+    );
+  }
+  await db.runAsync('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)', [
+    SETTING_KEYS.dietScenario,
+    'mantenimiento',
+  ]);
+}
+
 /** Nunca edites una migración ya publicada: agrega una nueva al final. */
 export const MIGRATIONS: Migration[] = [
   { version: 1, name: 'esquema inicial', up: (db) => db.execAsync(SCHEMA_V1) },
   { version: 2, name: 'datos iniciales (bloques, rotación, plantillas, ajustes)', up: seedV2 },
+  { version: 3, name: 'dieta: recetas, comidas del día y objetivos por escenario', up: dietV3 },
 ];
 
 export const LATEST_VERSION = MIGRATIONS.at(-1)?.version ?? 0;

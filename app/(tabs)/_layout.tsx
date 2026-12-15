@@ -35,6 +35,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" options={{ title: 'Hoy', tabBarIcon: tabIcon('today-outline') }} />
       <Tabs.Screen name="entrenar" options={{ title: 'Entrenar', tabBarIcon: tabIcon('barbell-outline') }} />
+      <Tabs.Screen name="dieta" options={{ title: 'Dieta', tabBarIcon: tabIcon('nutrition-outline') }} />
       <Tabs.Screen name="programa" options={{ title: 'Programa', tabBarIcon: tabIcon('calendar-outline') }} />
       <Tabs.Screen name="progreso" options={{ title: 'Progreso', tabBarIcon: tabIcon('trending-up-outline') }} />
       <Tabs.Screen name="cuerpo" options={{ title: 'Cuerpo', tabBarIcon: tabIcon('body-outline') }} />

@@ -1,5 +1,5 @@
 import { migrateDbIfNeeded } from '../database';
-import { LATEST_VERSION } from '../migrations';
+import { LATEST_VERSION, MIGRATIONS } from '../migrations';
 import { createTestDb } from './testDb';
 
 describe('migraciones', () => {
@@ -97,5 +97,27 @@ describe('migraciones', () => {
         [lastInsertRowId],
       ),
     ).rejects.toThrow();
+  });
+});
+
+describe('actualizar una base existente (v2 → v3, dieta)', () => {
+  it('agrega las tablas de dieta sin tocar lo que ya había', async () => {
+    const db = createTestDb();
+    for (const m of MIGRATIONS.filter((x) => x.version <= 2)) {
+      await m.up(db);
+      await db.execAsync(`PRAGMA user_version = ${m.version}`);
+    }
+    await db.runAsync("INSERT INTO body_measurements (date, weight_kg) VALUES ('2027-01-02', 78)", []);
+
+    await migrateDbIfNeeded(db);
+
+    const version = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version', []);
+    expect(version?.user_version).toBe(3);
+    expect((await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM body_measurements', []))?.n).toBe(1);
+    expect((await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM diet_targets', []))?.n).toBe(3);
+    expect(
+      (await db.getFirstAsync<{ value: string }>("SELECT value FROM settings WHERE key = 'diet_scenario'", []))?.value,
+    ).toBe('mantenimiento');
+    db.close();
   });
 });

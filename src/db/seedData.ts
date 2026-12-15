@@ -85,6 +85,7 @@ export const SETTING_KEYS = {
   measurementReminderWeekday: 'measurement_reminder_weekday',
   measurementReminderTime: 'measurement_reminder_time',
   lastBackupDate: 'last_backup_date',
+  dietScenario: 'diet_scenario',
   loadIncrement: (equipment: Equipment) => `load_increment_${equipment}`,
 } as const;
 

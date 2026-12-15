@@ -11,9 +11,13 @@ import CuerpoScreen from '../../app/(tabs)/cuerpo';
 import EntrenarScreen from '../../app/(tabs)/entrenar';
 import HoyScreen from '../../app/(tabs)/index';
 import ProgramaScreen from '../../app/(tabs)/programa';
+import DietaScreen from '../../app/(tabs)/dieta';
+import DietaObjetivosScreen from '../../app/dieta-objetivos';
 import PlantillaScreen from '../../app/plantilla/[id]';
+import RecetaScreen from '../../app/receta/[id]';
 import { createTestDb } from '../db/__tests__/testDb';
 import { migrateDbIfNeeded } from '../db/database';
+import { createRecipe, listRecipes, loadDietTargets, loadMealEntries } from '../repositories/dietRepository';
 import { createExercise, getLoadIncrements } from '../repositories/exerciseRepository';
 import { listMeasurements } from '../repositories/measurementRepository';
 import { loadRoutines } from '../repositories/planRepository';
@@ -224,5 +228,69 @@ describe('Hoy y Programa', () => {
     expect(screen.getAllByText(/Upper: Sin hombro lateral y bíceps/).length).toBe(2);
     await fireEvent.press(screen.getByText('Upper'));
     expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/plantilla/[id]', params: { id: String(await upperId()) } });
+  });
+});
+
+describe('Dieta', () => {
+  const recipe = (name: string, meal: 'desayuno' | 'almuerzo' | 'cena' | 'snack', kcal: number) =>
+    createRecipe(mockDb, { name, meal, kcal, proteinG: 30, carbsG: 80, fatG: 20, notes: null });
+
+  it('crea una receta', async () => {
+    mockParams = { id: 'nueva', meal: 'desayuno' };
+    await render(<RecetaScreen />);
+    await fireEvent.changeText(await screen.findByLabelText('Nombre'), 'Arepa con huevo');
+    await fireEvent.changeText(screen.getByLabelText('Kcal'), '450');
+    await fireEvent.changeText(screen.getByLabelText('Proteína (g)'), '22');
+    await fireEvent.changeText(screen.getByLabelText('Carbohidratos (g)'), '45');
+    await fireEvent.changeText(screen.getByLabelText('Grasa (g)'), '19');
+    expect(screen.getByText('Según los macros: 439 kcal.')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Guardar'));
+
+    expect(mockRouter.back).toHaveBeenCalled();
+    expect((await listRecipes(mockDb)).map((r) => [r.name, r.meal, r.kcal])).toEqual([['Arepa con huevo', 'desayuno', 450]]);
+  });
+
+  it('al escoger comidas se llenan las barras y se bloquea lo que ya no cabe', async () => {
+    await recipe('Desayuno grande', 'desayuno', 1000);
+    await recipe('Bandeja paisa', 'almuerzo', 1200);
+    await recipe('Ensalada de atún', 'cena', 350);
+    await render(<DietaScreen />);
+
+    expect(await screen.findByText('0 / 2.100 kcal')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Agregar Desayuno grande'));
+
+    expect(await screen.findByText('1.000 / 2.100 kcal')).toBeTruthy();
+    expect(screen.getByText('Quedan 1.100 kcal')).toBeTruthy();
+    expect(screen.queryByLabelText('Agregar Bandeja paisa')).toBeNull();
+    expect(screen.getByLabelText('Agregar Ensalada de atún')).toBeTruthy();
+    await fireEvent.press(screen.getByText('No caben hoy (1)'));
+    expect(screen.getByText('No cabe: te pasas 100 kcal')).toBeTruthy();
+
+    // Media porción más del desayuno: 1500 kcal, cabe
+    await fireEvent.press(screen.getByLabelText('Media porción más'));
+    expect(await screen.findByText('1.500 / 2.100 kcal')).toBeTruthy();
+    expect((await loadMealEntries(mockDb, '2027-01-04'))[0]?.servings).toBe(1.5);
+
+    // De vuelta a 1 porción y en volumen (2.400): la bandeja cabe (1.000 + 1.200 = 2.200).
+    await fireEvent.press(screen.getByLabelText('Media porción menos'));
+    await fireEvent.press(screen.getByText('Volumen'));
+    expect(await screen.findByText('1.000 / 2.400 kcal')).toBeTruthy();
+    expect(screen.getByLabelText('Agregar Bandeja paisa')).toBeTruthy();
+    expect(screen.queryByText(/No caben hoy/)).toBeNull();
+  });
+
+  it('cambia los objetivos (acepta "2.300")', async () => {
+    await render(<DietaObjetivosScreen />);
+    await fireEvent.changeText(await screen.findByLabelText('Kcal (mantenimiento)'), '2.300');
+    await fireEvent.press(screen.getAllByText('Repartir macros desde las kcal')[1]!);
+    await fireEvent.press(screen.getByText('Guardar objetivos'));
+    expect(mockRouter.back).toHaveBeenCalled();
+    expect((await loadDietTargets(mockDb)).mantenimiento).toEqual({
+      scenario: 'mantenimiento',
+      kcal: 2300,
+      proteinG: 175,
+      carbsG: 230,
+      fatG: 75,
+    });
   });
 });

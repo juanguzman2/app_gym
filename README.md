@@ -43,3 +43,4 @@ npx expo run:android --variant release --device
 - [ ] 5. Pantalla Cuerpo: registro manual hecho; faltan las gráficas y el import de la báscula
 - [ ] 6. Programa hecho (bloques, editor de plantillas, rotación A–D y ejercicios); falta Progreso
 - [ ] 7. Notificaciones y respaldo (en Ajustes ya se editan el visto bueno del fisio y los incrementos)
+- [x] Dieta: recetas con kcal y macros, comidas del día con barras, bloqueo por kcal y 3 escenarios

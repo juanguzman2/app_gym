@@ -8,6 +8,7 @@ App personal de Juan, solo para su celular Android (Samsung Galaxy S23 FE), para
 2. **Gestionar rutinas**: su upper/lower de 4 días y un **programa de especialización por bloques** (alta frecuencia, inspirado en el experimento de brazos de Jeff Nippard).
 3. **Monitorear el cuerpo**: peso corporal y medidas (brazo, pantorrilla, hombros, etc.) con gráficas.
 4. **Guiar la progresión**: la app sugiere qué ejercicio toca, cuántas series, qué peso usar y cuándo parar, siguiendo las reglas de este archivo.
+5. **Dieta**: recetas propias con kcal y macros; al escoger las comidas del día se llenan las barras del objetivo del escenario elegido (déficit, mantenimiento o volumen).
 
 Idioma de la interfaz: **español (Colombia)**. Unidades: **kg** y **cm**. Fechas: `d MMM yyyy` (ej. "3 ene 2027"). Zona horaria: `America/Bogota`.
 
@@ -33,6 +34,7 @@ app/                    # pantallas (expo-router)
   (tabs)/
     index.tsx           # Hoy
     entrenar.tsx        # Sesión en curso
+    dieta.tsx           # Comidas del día y recetas
     programa.tsx        # Calendario de bloques
     progreso.tsx        # Gráficas
     cuerpo.tsx          # Peso y medidas
@@ -101,8 +103,22 @@ body_measurements
   source                      -- 'manual' | 'bascula_import'
   notes
 
+recipes                       -- recetas de Juan; valores por porción
+  id, name, meal              -- 'desayuno' | 'almuerzo' | 'cena' | 'snack'
+  kcal, protein_g, carbs_g, fat_g
+  notes                       -- ingredientes y preparación
+
+meal_log                      -- lo que comió cada día; copia los valores de la receta
+  id, date, recipe_id (nullable; queda null si se borra la receta)
+  name, meal, servings
+  kcal, protein_g, carbs_g, fat_g   -- por porción, al momento de agregarla
+
+diet_targets                  -- objetivo diario por escenario
+  scenario                    -- 'deficit' | 'mantenimiento' | 'volumen'
+  kcal, protein_g, carbs_g, fat_g
+
 settings
-  key, value                  -- ej. physio_ok_calves, measurement_reminder_time
+  key, value                  -- ej. physio_ok_calves, measurement_reminder_time, diet_scenario
 ```
 
 ---
@@ -237,7 +253,8 @@ Cada regla es una función pura con tests. Nombres sugeridos entre paréntesis.
 3. **Programa**: los 4 bloques en una línea de tiempo con las fechas, la semana actual resaltada y los ajustes del upper/lower de cada bloque. Editor de plantillas de upper/lower y de la rotación A–D.
 4. **Progreso**: por ejercicio, gráfica de peso × reps de la serie 1 en el tiempo; por músculo, series semanales hechas vs. objetivo.
 5. **Cuerpo**: registrar peso y medidas; gráficas de cada medida con marcas de inicio y fin de cada bloque; próxima fecha de medición. Importar desde la báscula.
-6. **Ajustes**: confirmación del fisio para gemelos, hora del recordatorio de medición (por defecto sábado 6:00), incremento de carga por tipo de equipo, exportar/importar respaldo.
+6. **Dieta**: escenario (déficit / mantenimiento / volumen) y barras fijas arriba de kcal, proteína, carbohidratos y grasa. Las comidas de hoy con porciones (de a media). Las recetas, filtrables por comida: al agregar una, las barras se llenan; las que ya no caben en las kcal que quedan se bloquean. Los macros no bloquean, solo avisan. Editor de recetas y de los objetivos de cada escenario.
+7. **Ajustes**: confirmación del fisio para gemelos, hora del recordatorio de medición (por defecto sábado 6:00), incremento de carga por tipo de equipo, exportar/importar respaldo.
 
 ---
 
@@ -262,7 +279,7 @@ Cada regla es una función pura con tests. Nombres sugeridos entre paréntesis.
 
 - Login, nube o sincronización.
 - iOS, tablets o web.
-- Planes de nutrición o conteo de calorías.
+- Planes de nutrición automáticos o bases de datos de alimentos: la dieta usa solo las recetas y los objetivos que Juan escribe.
 - Funciones sociales.
 
 ---
