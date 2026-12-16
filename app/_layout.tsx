@@ -6,6 +6,10 @@ import { ActivityIndicator, View } from 'react-native';
 
 import { colors } from '../src/components/theme';
 import { DATABASE_NAME, migrateDbIfNeeded } from '../src/db/database';
+import { configureRestAlarm } from '../src/notifications/restAlarm';
+
+// Con la app abierta, los avisos del descanso también se muestran y suenan.
+configureRestAlarm();
 
 async function initDatabase(db: SQLiteDatabase) {
   await migrateDbIfNeeded(db);

@@ -17,3 +17,4 @@ export * from './types';
 export * from './forms';
 export * from './workout';
 export * from './diet';
+export * from './rest';

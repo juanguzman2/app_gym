@@ -83,7 +83,7 @@ export function WorkoutExerciseCard({
       setRir('');
       setPain('');
       setExtra(false);
-      startRest();
+      startRest({ exerciseName: exercise.name, nextSet: done + 2, targetSets: item.targetSets });
       await onChanged();
       const warning = painWarning({
         muscle: item.muscle,

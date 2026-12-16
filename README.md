@@ -39,6 +39,7 @@ npx expo run:android --variant release --device
 - **Para saber qué versión quedó instalada**: abajo en Hoy dice «Gym v…» y en Ajustes también la versión de la base de datos. Debe coincidir con `version` de `app.json`.
 - **Si el celular sigue mostrando lo de antes**, casi siempre es que `git pull` falló (mira si dijo *error* o *Aborting*) y se compiló el código viejo. `git log -1 --oneline` muestra el último cambio que tienes en el PC.
 - `android/` no está en git: se genera la primera vez. Cambios de `app.json` (ícono, versión, plugins) solo llegan al celular con el paso de `prebuild`.
+- **Avisos del descanso**: la primera vez que empieza un descanso, Android pide permiso de notificaciones (dile que sí). Para probarlos sin esperar 2 minutos: Ajustes → Avisos del descanso → «Probar avisos (15 s)». El cronómetro es un módulo nativo propio (`modules/rest-timer-notification`), por eso hay que compilar con `prebuild` (el script ya lo hace).
 - Requisitos: Android Studio con el SDK de Android y el celular conectado por USB con la depuración USB activada.
 - La versión *release* lleva el JS adentro: la app abre sin el PC.
 - Siempre se firma con la misma llave (`debug.keystore` de la plantilla de Expo), así que cada instalación actualiza la anterior sin borrar los datos.
@@ -53,5 +54,5 @@ npx expo run:android --variant release --device
 - [x] 4. Pantallas Hoy y Entrenar (registro de series, sugerencias, la vez anterior, agujetas y temporizador)
 - [ ] 5. Pantalla Cuerpo: registro manual hecho; faltan las gráficas y el import de la báscula
 - [ ] 6. Programa hecho (bloques, semana tipo, plantillas Upper A/B y Lower A/B con series por fase, rotación A–D y ejercicios); falta Progreso
-- [ ] 7. Notificaciones y respaldo (en Ajustes ya se editan el visto bueno del fisio y los incrementos)
+- [ ] 7. Notificaciones y respaldo: hechos los avisos del descanso (prepárate al 80 %, alarma al final y cuenta regresiva en las notificaciones); faltan el recordatorio de medición y el respaldo
 - [x] Dieta: recetas con kcal y macros, comidas del día con barras, bloqueo por kcal y 3 escenarios

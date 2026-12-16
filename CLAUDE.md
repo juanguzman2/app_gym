@@ -22,7 +22,7 @@ Idioma de la interfaz: **español (Colombia)**. Unidades: **kg** y **cm**. Fecha
 - **Estado**: `zustand` para el estado de la UI. SQLite es la fuente de verdad.
 - **Fechas**: `date-fns` con locale `es`.
 - **Gráficas**: `react-native-gifted-charts` (o `victory-native` si da problemas).
-- **Notificaciones locales**: `expo-notifications` (recordatorios de medición y de entreno).
+- **Notificaciones locales**: `expo-notifications` (avisos del descanso; recordatorios de medición y de entreno). La cuenta regresiva del descanso en la barra de notificaciones es un módulo nativo local (`modules/rest-timer-notification`), porque `expo-notifications` no trae cronómetro.
 - **Importar/exportar**: `expo-document-picker`, `expo-file-system`, `expo-sharing`, `papaparse` (CSV) y `xlsx` (SheetJS) para Excel.
 - **Tests**: `jest` para toda la lógica de dominio (motor de reglas).
 - Solo Android. Se instala compilando en el PC con el celular por USB, igual que la app de finanzas: `actualizar.cmd` (hace `git pull`, `npm install`, `expo prebuild` y `npx expo run:android --variant release --device`). Si cambias `app.json` (ícono, versión), sube `version` para que Juan pueda ver en la app qué compilación tiene.
@@ -46,6 +46,9 @@ src/
   hooks/                # hooks de React que unen repositorios y dominio
   components/
   store/
+  notifications/        # avisos del descanso (programa lo que decide domain/rest.ts)
+modules/
+  rest-timer-notification/   # módulo nativo Android: cronómetro del descanso en las notificaciones
 ```
 
 **Regla de oro**: toda la lógica de recomendación vive en `src/domain/` como funciones puras con tests. Las pantallas solo muestran lo que devuelve el dominio.
@@ -362,17 +365,24 @@ Cada regla es una función pura con tests. Nombres sugeridos entre paréntesis.
 - Al terminar el programa, compara las medidas al final de cada mantenimiento contra la medida inicial.
 - Si un músculo no cambió tras sus 2 bloques → mensaje: "La frecuencia no parece ser la palanca para {músculo}; prueba otros ejercicios o más trabajo en estiramiento".
 
+### 11. Descanso (`restAlerts`)
+- Al guardar una serie empieza el descanso con la duración elegida (1:30 / 2:00 / 3:00).
+- Dos avisos con sonido tipo alarma, también con la pantalla bloqueada: **«Prepárate»** cuando queda el 20 % del descanso (2:00 → quedan 24 s) y **«¡A entrenar!»** al terminar. Dicen qué sigue ("Press banca · serie 3 de 4").
+- Si el 20 % da menos de 3 s, solo suena el aviso del final.
+- Mientras tanto, la cuenta regresiva se ve en las notificaciones y en la pantalla de bloqueo (en Android 16, junto a la hora). En la app, la barra se pone naranja en el último 20 %.
+- Parar o reiniciar el descanso cancela los avisos pendientes.
+
 ---
 
 ## Pantallas
 
 1. **Hoy**: fecha, bloque y semana actual, lo que toca (especialización + plantilla si es día de gym; miércoles, sábado y domingo "solo especialización" con el interruptor «Hoy entreno en casa»), avisos del motor de reglas y el check de la mañana ("¿cómo amaneciste?" por articulación) si ayer hubo dolor registrado.
-2. **Entrenar**: sesión en curso. Por ejercicio: peso sugerido, rango de reps, RIR objetivo y nota de técnica; filas para cada serie (peso, reps, RIR, dolor 0–10). Muestra lo que hizo la vez anterior. Temporizador de descanso simple. Guardar es instantáneo (offline).
+2. **Entrenar**: sesión en curso. Por ejercicio: peso sugerido, rango de reps, RIR objetivo y nota de técnica; filas para cada serie (peso, reps, RIR, dolor 0–10). Muestra lo que hizo la vez anterior. Temporizador de descanso (ver regla 11). Guardar es instantáneo (offline).
 3. **Programa**: las 4 plantillas, la semana tipo, los 4 bloques en una línea de tiempo con las fechas, la semana actual resaltada y los ajustes de cada bloque. Editor de plantillas (series, reps y nota por plantilla, y la tabla de series por fase M/E1/E2) y de la rotación A–D.
 4. **Progreso**: por ejercicio, gráfica de peso × reps de la serie 1 en el tiempo; por músculo, series semanales hechas vs. objetivo.
 5. **Cuerpo**: registrar peso y medidas; gráficas de cada medida con marcas de inicio y fin de cada bloque; próxima fecha de medición. Importar desde la báscula.
 6. **Dieta**: escenario (déficit / mantenimiento / volumen) y barras fijas arriba de kcal, proteína, carbohidratos y grasa. Las comidas de hoy con porciones (de a media). Las recetas, filtrables por comida: al agregar una, las barras se llenan; las que ya no caben en las kcal que quedan se bloquean. Los macros no bloquean, solo avisan. Editor de recetas y de los objetivos de cada escenario.
-7. **Ajustes**: confirmación del fisio para gemelos, hora del recordatorio de medición (por defecto sábado 6:00), incremento de carga por tipo de equipo, exportar/importar respaldo.
+7. **Ajustes**: confirmación del fisio para gemelos, avisos del descanso (estado del permiso y «Probar avisos»), hora del recordatorio de medición (por defecto sábado 6:00), incremento de carga por tipo de equipo, exportar/importar respaldo.
 
 ---
 

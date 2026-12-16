@@ -32,6 +32,12 @@ let mockParams: Record<string, string> = {};
 // expo-font busca expo-asset, que Metro resuelve dentro de expo/ pero Jest no.
 jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
+// Los avisos del descanso se prueban aparte (restAlarm.test.ts); aquí solo que se piden.
+jest.mock('../notifications/restAlarm', () => ({
+  scheduleRestAlarm: jest.fn(async () => 'ok'),
+  cancelRestAlarm: jest.fn(async () => undefined),
+  restAlarmPermission: jest.fn(async () => true),
+}));
 jest.mock('expo-router', () => ({
   useFocusEffect: (effect: () => void) => jest.requireActual<typeof import('react')>('react').useEffect(effect, [effect]),
   useLocalSearchParams: () => mockParams,
@@ -40,6 +46,7 @@ jest.mock('expo-router', () => ({
 }));
 
 const mockRouter = jest.requireMock<{ router: Record<'push' | 'back' | 'navigate', jest.Mock> }>('expo-router').router;
+const mockRestAlarm = jest.requireMock<Record<'scheduleRestAlarm' | 'cancelRestAlarm', jest.Mock>>('../notifications/restAlarm');
 
 async function upperA() {
   return (await loadRoutines(mockDb)).find((r) => r.name === 'Upper A')!;
@@ -71,7 +78,7 @@ beforeEach(async () => {
   mockParams = {};
   jest.clearAllMocks();
   jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
-  useRestTimer.setState({ endsAt: null, seconds: 120 });
+  useRestTimer.setState({ endsAt: null, seconds: 120, total: 120, context: null, alarm: null });
 });
 
 afterEach(() => {
@@ -102,6 +109,21 @@ describe('Entrenar', () => {
     expect(screen.getByText('1/2')).toBeTruthy();
     expect(screen.getAllByText('Guardar serie 2').length).toBeGreaterThan(0);
     expect(useRestTimer.getState().endsAt).not.toBeNull();
+    // Avisos del descanso: 2:00 por defecto, y qué sigue
+    expect(mockRestAlarm.scheduleRestAlarm).toHaveBeenCalledWith({
+      endsAt: Date.parse('2027-01-04T15:02:00Z'),
+      totalSeconds: 120,
+      context: { exerciseName: 'Elevación lateral en polea', nextSet: 2, targetSets: 2 },
+    });
+    expect(screen.getByText('2:00')).toBeTruthy();
+    expect(screen.getByText('Elevación lateral en polea · serie 2 de 2')).toBeTruthy();
+
+    // Cuando queda el 20 % la barra avisa; parar quita los avisos
+    jest.setSystemTime(new Date('2027-01-04T15:01:40Z'));
+    expect(await screen.findByText('0:20 · Prepárate')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Parar descanso'));
+    expect(mockRestAlarm.cancelRestAlarm).toHaveBeenCalled();
+    expect(useRestTimer.getState().endsAt).toBeNull();
 
     const saved = await loadSetsForDate(mockDb, '2027-01-04');
     expect(saved.map((s) => [s.sessionType, s.weightKg, s.reps, s.rir])).toEqual([['especializacion', 5, 15, 2]]);
@@ -236,6 +258,22 @@ describe('Ajustes', () => {
     expect((await getLoadIncrements(mockDb)).polea).toBe(1.25);
     expect(Alert.alert).toHaveBeenCalledWith('Guardado', expect.stringMatching(/^Se actualizaron \d+ ejercicios/));
     expect(screen.getByText(/base de datos v4$/)).toBeTruthy();
+  });
+
+  it('prueba los avisos del descanso', async () => {
+    await render(<AjustesScreen />);
+    expect(await screen.findByText('Avisos del descanso')).toBeTruthy();
+    expect(await screen.findByText('activadas')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Probar avisos (15 s)'));
+    expect(mockRestAlarm.scheduleRestAlarm).toHaveBeenCalledWith({
+      endsAt: Date.parse('2027-01-04T15:00:15Z'),
+      totalSeconds: 15,
+      context: null,
+    });
+    expect(Alert.alert).toHaveBeenCalledWith(
+      'Prueba en marcha',
+      'Bloquea el celular: a los 12 s suena «prepárate» y a los 15 s la alarma.',
+    );
   });
 });
 

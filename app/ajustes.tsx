@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { Alert, Switch, View } from 'react-native';
 
 import { colors } from '../src/components/theme';
+import { RestAlertsCard } from '../src/components/RestAlertsCard';
 import { Banner, Body, Button, Card, Field, Muted, Row, Screen } from '../src/components/ui';
 import { APP_VERSION } from '../src/appInfo';
 import { getSchemaVersion } from '../src/db/database';
@@ -92,6 +93,8 @@ export default function AjustesScreen() {
           />
         </Row>
       </Card>
+
+      <RestAlertsCard />
 
       <Card title="Incremento de carga por equipo">
         <Muted>

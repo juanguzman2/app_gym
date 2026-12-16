@@ -1,0 +1,7 @@
+{
+  "name": "rest-timer-notification",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cuenta regresiva del descanso en la barra de notificaciones (solo Android).",
+  "main": "index.ts"
+}
