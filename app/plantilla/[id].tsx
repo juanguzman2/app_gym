@@ -8,7 +8,6 @@ import {
   Body,
   Button,
   Card,
-  Chip,
   Divider,
   Field,
   IconButton,
@@ -17,7 +16,6 @@ import {
   Screen,
   Stepper,
 } from '../../src/components/ui';
-import { describeWeekdays, WEEKDAY_INITIALS } from '../../src/domain/dates';
 import { formatRepRange } from '../../src/domain/format';
 import {
   routineEntryToForm,
@@ -42,7 +40,6 @@ import {
   removeRoutineExercise,
   setRoutineExerciseDetails,
   setRoutineExerciseSets,
-  setRoutineWeekdays,
 } from '../../src/repositories/routineRepository';
 
 export default function PlantillaScreen() {
@@ -83,13 +80,6 @@ export default function PlantillaScreen() {
   const totals = setsByMuscle(planned);
   const phases = routinePhaseTable({ routine, blocks: ctx.blocks, exercisesById: byId, physioOkCalves: ctx.physioOkCalves });
 
-  const toggleDay = (day: number) => {
-    const next = routine.weekdays.includes(day)
-      ? routine.weekdays.filter((d) => d !== day)
-      : [...routine.weekdays, day];
-    void run(() => setRoutineWeekdays(db, routine.id, next));
-  };
-
   const confirmRemove = (itemId: number, name: string) => {
     Alert.alert('Quitar ejercicio', `¿Quitar «${name}» de ${routine.name}? El ejercicio y su historial se conservan.`, [
       { text: 'Cancelar', style: 'cancel' },
@@ -100,15 +90,6 @@ export default function PlantillaScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ title: routine.name }} />
-
-      <Card title="Días">
-        <Row wrap>
-          {WEEKDAY_INITIALS.map((initial, i) => (
-            <Chip key={initial} label={initial} selected={routine.weekdays.includes(i + 1)} onPress={() => toggleDay(i + 1)} />
-          ))}
-        </Row>
-        <Muted>{describeWeekdays(routine.weekdays)}</Muted>
-      </Card>
 
       <Card title="Ejercicios">
         {routine.exercises.length === 0 ? <Banner tone="info">Todavía no tiene ejercicios.</Banner> : null}

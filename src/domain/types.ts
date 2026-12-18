@@ -71,8 +71,6 @@ export interface Routine {
   id: number;
   name: string;
   kind: RoutineKind;
-  /** Días ISO: 1 = lunes … 7 = domingo. */
-  weekdays: number[];
   exercises: RoutineExercise[];
 }
 

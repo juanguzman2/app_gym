@@ -1,5 +1,5 @@
 import type { SqlDb } from '../db/sql';
-import type { PlanContext } from '../domain/todayPlan';
+import type { DayRoutine, PlanContext } from '../domain/todayPlan';
 import type { Routine, Session } from '../domain/types';
 import {
   routineKind,
@@ -20,9 +20,30 @@ import {
 } from './mappers';
 import { getAtHomeDate, getPhysioOkCalves } from './settingsRepository';
 
+/** La plantilla que Juan eligió cada día. */
+export async function loadDayRoutines(db: SqlDb): Promise<DayRoutine[]> {
+  const rows = await db.getAllAsync<{ date: string; routine_id: number }>(
+    'SELECT date, routine_id FROM day_routines ORDER BY date',
+    [],
+  );
+  return rows.map((r) => ({ date: r.date, routineId: r.routine_id }));
+}
+
+/** Elige la plantilla de ese día, o ninguna (null). */
+export async function setDayRoutine(db: SqlDb, date: string, routineId: number | null): Promise<void> {
+  if (routineId === null) {
+    await db.runAsync('DELETE FROM day_routines WHERE date = ?', [date]);
+    return;
+  }
+  await db.runAsync(
+    'INSERT INTO day_routines (date, routine_id) VALUES (?, ?) ON CONFLICT(date) DO UPDATE SET routine_id = excluded.routine_id',
+    [date, routineId],
+  );
+}
+
 /** Carga todo lo que necesita `getTodayPlan`. Los datos de una persona caben en memoria. */
 export async function loadPlanContext(db: SqlDb): Promise<PlanContext> {
-  const [blocks, rotation, exercises, routines, sessions, morningChecks, physioOkCalves, atHomeDate] =
+  const [blocks, rotation, exercises, routines, sessions, morningChecks, physioOkCalves, atHomeDate, dayRoutines] =
     await Promise.all([
       db.getAllAsync<BlockRow>('SELECT * FROM blocks ORDER BY number', []),
       db.getAllAsync<RotationRow>('SELECT muscle, letter, exercise_id FROM block_rotation', []),
@@ -32,6 +53,7 @@ export async function loadPlanContext(db: SqlDb): Promise<PlanContext> {
       db.getAllAsync<MorningCheckRow>('SELECT date, joint, status FROM morning_checks', []),
       getPhysioOkCalves(db),
       getAtHomeDate(db),
+      loadDayRoutines(db),
     ]);
 
   return {
@@ -43,12 +65,13 @@ export async function loadPlanContext(db: SqlDb): Promise<PlanContext> {
     morningChecks: morningChecks.map(toMorningCheck),
     physioOkCalves,
     atHomeDate,
+    dayRoutines,
   };
 }
 
 export async function loadRoutines(db: SqlDb): Promise<Routine[]> {
   const [routines, items] = await Promise.all([
-    db.getAllAsync<RoutineRow>('SELECT * FROM routines ORDER BY id', []),
+    db.getAllAsync<RoutineRow>('SELECT id, name, kind FROM routines ORDER BY id', []),
     db.getAllAsync<RoutineExerciseRow>(
       `SELECT id, routine_id, exercise_id, sort_order, target_sets, rep_min, rep_max, notes
        FROM routine_exercises ORDER BY sort_order, id`,
@@ -59,7 +82,6 @@ export async function loadRoutines(db: SqlDb): Promise<Routine[]> {
     id: r.id,
     name: r.name,
     kind: routineKind(r.kind),
-    weekdays: JSON.parse(r.weekdays) as number[],
     exercises: items
       .filter((i) => i.routine_id === r.id)
       .map((i) => ({

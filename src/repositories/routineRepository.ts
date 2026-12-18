@@ -69,11 +69,6 @@ export async function removeRoutineExercise(db: SqlDb, id: number): Promise<void
   await db.runAsync('DELETE FROM routine_exercises WHERE id = ?', [id]);
 }
 
-export async function setRoutineWeekdays(db: SqlDb, routineId: number, weekdays: number[]): Promise<void> {
-  const clean = [...new Set(weekdays)].filter((d) => d >= 1 && d <= 7).sort((a, b) => a - b);
-  await db.runAsync('UPDATE routines SET weekdays = ? WHERE id = ?', [JSON.stringify(clean), routineId]);
-}
-
 /** Cambia el ejercicio de una letra de la rotación A–D. */
 export async function setRotationExercise(
   db: SqlDb,

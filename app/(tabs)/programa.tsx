@@ -1,17 +1,15 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
-import { colors } from '../../src/components/theme';
 import { Banner, Body, Button, Card, Divider, LinkRow, Muted, Row, Screen } from '../../src/components/ui';
 import { findBlockPosition, sortBlocks } from '../../src/domain/blocks';
-import { describeWeekdays, formatDisplayDate, isoWeekday, todayInBogota, weekdayShort } from '../../src/domain/dates';
+import { formatDisplayDate, todayInBogota } from '../../src/domain/dates';
 import { formatRepRange } from '../../src/domain/format';
 import { muscleLabel } from '../../src/domain/muscles';
 import { SPECIALIZATION_WEEKS } from '../../src/domain/program';
 import { rotationTable } from '../../src/domain/rotation';
 import { describeRoutineAdjustment, gymAdjustment } from '../../src/domain/routineAdjustments';
 import { indexExercises } from '../../src/domain/sessions';
-import { typicalWeek } from '../../src/domain/todayPlan';
 import type { Block, HomeOk, Routine, RoutineKind } from '../../src/domain/types';
 import { useDbData } from '../../src/hooks/useDbData';
 import { loadPlanContext } from '../../src/repositories/planRepository';
@@ -35,7 +33,7 @@ export default function ProgramaScreen() {
   return (
     <Screen>
       <Card title="Plantillas del gym">
-        <Muted>Toca una plantilla para agregar ejercicios, cambiar series, el orden o los días.</Muted>
+        <Muted>Toca una plantilla para agregar ejercicios o cambiar series, reps y el orden.</Muted>
         {ctx.routines.map((r) => (
           <LinkRow
             key={r.id}
@@ -46,21 +44,17 @@ export default function ProgramaScreen() {
         ))}
       </Card>
 
-      <Card title="Semana tipo (durante los bloques)">
-        {typicalWeek(ctx.routines).map((day) => (
-          <Row key={day.weekday}>
-            <Body bold style={{ width: 44 }}>
-              {weekdayShort(day.weekday)}
-            </Body>
-            <Body style={{ flex: 1, color: isoWeekday(today) === day.weekday ? colors.primary : colors.text }}>
-              {day.text}
-            </Body>
-          </Row>
-        ))}
-        <Muted>
-          Hombro lateral y gemelos al inicio; bíceps y tríceps al final en los días de upper. Los días sin gym puedes
-          marcar «Hoy entreno en casa» en Hoy.
-        </Muted>
+      <Card title="Cómo se arma el día">
+        <Body>
+          No hay días fijos: cada día eliges en Hoy (o en Entrenar) qué plantilla haces, o ninguna. La app te sugiere la
+          que sigue en este orden:
+        </Body>
+        <Body bold>{ctx.routines.map((r) => r.name).join(' → ')}</Body>
+        <Body>
+          Durante los bloques: con plantilla, la plantilla ajustada + especialización; sin plantilla, solo
+          especialización (10–15 min), en el gym o en casa.
+        </Body>
+        <Muted>Hombro lateral y gemelos al inicio; bíceps y tríceps al final en los días de upper.</Muted>
       </Card>
 
       <Card title="Rotación A–D">
@@ -136,7 +130,7 @@ function routineSummary(r: Routine): string {
     r.exercises.length === 0
       ? 'Vacía: agrégale ejercicios'
       : `${r.exercises.length} ${r.exercises.length === 1 ? 'ejercicio' : 'ejercicios'} · ${sets} series`;
-  return `${describeWeekdays(r.weekdays)} · ${content}`;
+  return content;
 }
 
 const HOME_LABELS: Record<HomeOk, string> = { si: 'sí', no: 'no', con_banco: 'con banco' };

@@ -113,7 +113,6 @@ export interface RoutineRow {
   id: number;
   name: string;
   kind: string;
-  weekdays: string;
 }
 
 export interface RoutineExerciseRow {

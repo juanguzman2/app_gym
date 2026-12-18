@@ -10,6 +10,7 @@ import type {
   Session,
   SessionType,
 } from '../types';
+import type { DayRoutine } from '../todayPlan';
 
 /** Datos de prueba. Los ejercicios del upper/lower son genéricos solo para los tests. */
 
@@ -131,7 +132,6 @@ export const UPPER: Routine = {
   id: 1,
   name: 'Upper',
   kind: 'upper',
-  weekdays: [1, 4],
   exercises: [
     { id: 1, exerciseId: 20, sortOrder: 1, targetSets: 4, repMin: null, repMax: null, note: null },
     { id: 2, exerciseId: 21, sortOrder: 2, targetSets: 3, repMin: null, repMax: null, note: null },
@@ -148,7 +148,6 @@ export const LOWER: Routine = {
   id: 2,
   name: 'Lower',
   kind: 'lower',
-  weekdays: [2, 5],
   exercises: [
     { id: 9, exerciseId: 30, sortOrder: 1, targetSets: 4, repMin: null, repMax: null, note: null },
     { id: 10, exerciseId: 31, sortOrder: 2, targetSets: 3, repMin: null, repMax: null, note: null },
@@ -184,4 +183,9 @@ export function session(
 /** n series iguales del mismo ejercicio. */
 export function sets(exerciseId: number, weight: number | null, reps: number, n = 2, pain?: number): SetSpec[] {
   return Array.from({ length: n }, () => [exerciseId, weight, reps, pain] as SetSpec);
+}
+
+/** Juan elige la plantilla de ese día (no hay plantilla por defecto). */
+export function chose(date: IsoDate, routine: Routine): DayRoutine {
+  return { date, routineId: routine.id };
 }

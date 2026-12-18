@@ -20,7 +20,7 @@ import { migrateDbIfNeeded } from '../db/database';
 import { createRecipe, listRecipes, loadDietTargets, loadMealEntries } from '../repositories/dietRepository';
 import { getExercise, getLoadIncrements } from '../repositories/exerciseRepository';
 import { listMeasurements } from '../repositories/measurementRepository';
-import { loadRoutines } from '../repositories/planRepository';
+import { loadDayRoutines, loadRoutines, setDayRoutine } from '../repositories/planRepository';
 import { removeRoutineExercise } from '../repositories/routineRepository';
 import { loadSetsForDate } from '../repositories/sessionRepository';
 import { getAtHomeDate } from '../repositories/settingsRepository';
@@ -91,9 +91,15 @@ describe('Entrenar', () => {
     await render(<EntrenarScreen />);
 
     expect(await screen.findByText('A · Elevación lateral en polea')).toBeTruthy();
+    // Sin plantilla por defecto (aunque sea lunes): solo especialización hasta que Juan elija
+    expect(screen.queryByText('Press banca')).toBeNull();
+    expect(screen.getByText('Sin plantilla: hoy solo especialización. En el orden sigue Upper A.')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Upper A'));
+    expect(await loadDayRoutines(mockDb)).toEqual([{ date: '2027-01-04', routineId: (await upperA()).id }]);
+
     // Orden: hombro lateral antes del Upper A (ajustado por E1), bíceps después
-    expect(screen.getByText('Especialización · semana 1 · antes de Upper A')).toBeTruthy();
-    expect(screen.getByText('Upper A')).toBeTruthy();
+    expect(await screen.findByText('Especialización · semana 1 · antes de Upper A')).toBeTruthy();
+    expect(screen.getAllByText('Upper A')).toHaveLength(2); // el selector y la sección
     expect(screen.getByText('Especialización · semana 1 · después de Upper A')).toBeTruthy();
     expect(screen.getByText('Press banca')).toBeTruthy();
     expect(screen.getByText('Nota: Compuesto, RIR 2–3, descanso 2–3 min')).toBeTruthy();
@@ -141,8 +147,9 @@ describe('Entrenar', () => {
   it('plantilla vacía: lo dice y ofrece editarla, aunque haya especialización', async () => {
     const upper = await upperA();
     for (const e of upper.exercises) await removeRoutineExercise(mockDb, e.id);
+    await setDayRoutine(mockDb, '2027-01-04', upper.id);
     await render(<EntrenarScreen />);
-    expect(await screen.findByText(/Hoy toca Upper A, pero la plantilla está vacía/)).toBeTruthy();
+    expect(await screen.findByText(/Elegiste Upper A, pero la plantilla está vacía/)).toBeTruthy();
     expect(screen.getByText('A · Elevación lateral en polea')).toBeTruthy();
     await fireEvent.press(screen.getAllByText('Editar plantilla')[0]!);
     expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/plantilla/[id]', params: { id: String(upper.id) } });
@@ -161,17 +168,15 @@ describe('Plantilla', () => {
     expect(screen.getByText('Sin el visto bueno del fisio, los gemelos se quedan como en M.')).toBeTruthy();
   });
 
-  it('cambia días, series, reps y nota, y abre el selector para agregar', async () => {
+  it('cambia series, reps y nota, y abre el selector para agregar', async () => {
     const { id } = await upperA();
     mockParams = { id: String(id) };
     await render(<PlantillaScreen />);
 
     expect(await screen.findByText('1. Press banca')).toBeTruthy();
-    await fireEvent.press(screen.getAllByText('M')[0]!); // martes (la otra «M» es la columna de la tabla por fase)
     await fireEvent.press(screen.getAllByLabelText('Más')[0]!);
     await waitFor(async () => {
       const upper = (await loadRoutines(mockDb)).find((r) => r.id === id)!;
-      expect(upper.weekdays).toEqual([1, 2]);
       expect(upper.exercises[0]?.targetSets).toBe(5);
     });
 
@@ -257,7 +262,7 @@ describe('Ajustes', () => {
     await fireEvent.press(screen.getByText('Guardar incrementos'));
     expect((await getLoadIncrements(mockDb)).polea).toBe(1.25);
     expect(Alert.alert).toHaveBeenCalledWith('Guardado', expect.stringMatching(/^Se actualizaron \d+ ejercicios/));
-    expect(screen.getByText(/base de datos v4$/)).toBeTruthy();
+    expect(screen.getByText(/base de datos v5$/)).toBeTruthy();
   });
 
   it('prueba los avisos del descanso', async () => {
@@ -286,6 +291,24 @@ describe('Hoy y Programa', () => {
     expect(mockRouter.navigate).toHaveBeenCalledWith('/entrenar');
   });
 
+  it('Hoy: la plantilla del día se elige (ninguna por defecto), se cambia y se quita', async () => {
+    await render(<HoyScreen />);
+    expect(await screen.findByText('¿Qué plantilla haces hoy?')).toBeTruthy();
+    expect(screen.queryByText(/^Gym: /)).toBeNull();
+    expect(screen.getByText('Hoy sin plantilla')).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('Lower B'));
+    expect(await screen.findByText('Gym: Lower B')).toBeTruthy();
+    expect(screen.getByText('Hoy haces Lower B. Toca otra para cambiarla o la misma para quitarla.')).toBeTruthy();
+    expect(screen.queryByText('Hoy sin plantilla')).toBeNull();
+
+    await fireEvent.press(screen.getByText('Upper B'));
+    expect(await screen.findByText('Gym: Upper B')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Upper B'));
+    await waitFor(() => expect(screen.queryByText('Gym: Upper B')).toBeNull());
+    expect(await loadDayRoutines(mockDb)).toEqual([]);
+  });
+
   it('Hoy un miércoles: solo especialización y "Hoy entreno en casa"', async () => {
     jest.setSystemTime(new Date('2027-01-06T15:00:00Z'));
     await render(<HoyScreen />);
@@ -298,14 +321,13 @@ describe('Hoy y Programa', () => {
     expect(await getAtHomeDate(mockDb)).toBe('2027-01-06');
   });
 
-  it('Programa muestra plantillas, semana tipo, rotación y bloques con sus ajustes', async () => {
+  it('Programa muestra plantillas, cómo se arma el día, rotación y bloques con sus ajustes', async () => {
     await render(<ProgramaScreen />);
     expect(await screen.findByText('Rotación A–D')).toBeTruthy();
     expect(screen.getByText('A · Elevación lateral en polea')).toBeTruthy();
     expect(screen.getByText('15–20 reps · en casa: con banco')).toBeTruthy(); // D · Y-raise
     expect(screen.getByText('Ahora: semana 1 de 5')).toBeTruthy();
-    expect(screen.getByText('Upper A + especialización')).toBeTruthy();
-    expect(screen.getByText('Solo especialización, después de natación')).toBeTruthy();
+    expect(screen.getByText('Upper A → Lower A → Upper B → Lower B')).toBeTruthy();
     expect(
       screen.getAllByText('Upper y lower: Sin hombro lateral y bíceps · Compuestos −1 serie por ejercicio').length,
     ).toBe(2);

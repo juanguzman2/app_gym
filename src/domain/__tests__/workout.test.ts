@@ -1,6 +1,6 @@
 import { getTodayPlan, type PlanContext } from '../todayPlan';
 import { buildWorkout, defaultWeightForNextSet, describeSuggestion, painWarning } from '../workout';
-import { BLOCKS, EXERCISES, LOWER, ROTATION, session, sets, UPPER } from './fixtures';
+import { BLOCKS, chose, EXERCISES, LOWER, ROTATION, session, sets, UPPER } from './fixtures';
 
 function ctx(overrides: Partial<PlanContext> = {}): PlanContext {
   return {
@@ -12,6 +12,7 @@ function ctx(overrides: Partial<PlanContext> = {}): PlanContext {
     morningChecks: [],
     physioOkCalves: false,
     atHomeDate: null,
+    dayRoutines: [],
     ...overrides,
   };
 }
@@ -34,7 +35,7 @@ describe('buildWorkout', () => {
       session('2027-01-05', [...sets(2, 6, 18), ...sets(6, 15, 14)]),
       session('2027-01-04', [...sets(20, 60, 10, 4)], { type: 'upper' }),
     ];
-    const plan = getTodayPlan('2027-01-11', ctx({ sessions }));
+    const plan = getTodayPlan('2027-01-11', ctx({ sessions, dayRoutines: [chose('2027-01-11', UPPER)] }));
     const sections = buildWorkout(plan, sessions);
     expect(sections.map((s) => [s.key, s.title])).toEqual([
       ['especializacion', 'Especialización · semana 2 · antes de Upper'],
@@ -57,8 +58,8 @@ describe('buildWorkout', () => {
     expect(bench.suggestion).toMatchObject({ kind: 'subir', weightKg: 62.5 });
   });
 
-  it('martes (Lower): la especialización va toda en una sección antes', () => {
-    const plan = getTodayPlan('2027-01-05', ctx());
+  it('con Lower: la especialización va toda en una sección antes', () => {
+    const plan = getTodayPlan('2027-01-05', ctx({ dayRoutines: [chose('2027-01-05', LOWER)] }));
     expect(buildWorkout(plan, []).map((s) => s.key)).toEqual(['especializacion', 'gym']);
   });
 
@@ -71,7 +72,10 @@ describe('buildWorkout', () => {
       ...UPPER,
       exercises: UPPER.exercises.map((e, i) => (i === 0 ? { ...e, note: 'Compuesto, descanso 2–3 min' } : e)),
     };
-    const monday = buildWorkout(getTodayPlan('2027-02-08', ctx({ routines: [withNote, LOWER] })), []);
+    const monday = buildWorkout(
+      getTodayPlan('2027-02-08', ctx({ routines: [withNote, LOWER], dayRoutines: [chose('2027-02-08', withNote)] })),
+      [],
+    );
     expect(monday[0]?.exercises[0]?.note).toBe('Compuesto, descanso 2–3 min');
     expect(monday[0]?.atHome).toBe(false);
   });
@@ -110,8 +114,7 @@ describe('previous (la vez anterior)', () => {
       session('2027-01-04', [...sets(20, 60, 10, 2, 3)], { type: 'upper' }),
       session('2027-01-07', [...sets(20, 62.5, 8)], { type: 'upper' }), // hoy: no cuenta
     ];
-    // Jueves 7 ene 2027 → Upper
-    const plan = getTodayPlan('2027-01-07', ctx({ sessions }));
+    const plan = getTodayPlan('2027-01-07', ctx({ sessions, dayRoutines: [chose('2027-01-07', UPPER)] }));
     const bench = buildWorkout(plan, sessions)
       .find((s) => s.key === 'gym')
       ?.exercises.find((e) => e.exercise.id === 20);

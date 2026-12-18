@@ -64,16 +64,13 @@ describe('migraciones', () => {
     ]);
   });
 
-  it('rutina base: lunes Upper A, martes Lower A, jueves Upper B, viernes Lower B', async () => {
-    const rows = await db.getAllAsync<{ name: string; kind: string; weekdays: string }>(
-      'SELECT name, kind, weekdays FROM routines ORDER BY id',
-      [],
-    );
+  it('rutina base: Upper A, Lower A, Upper B y Lower B, en ese orden (el de la sugerencia)', async () => {
+    const rows = await db.getAllAsync<{ name: string; kind: string }>('SELECT name, kind FROM routines ORDER BY id', []);
     expect(rows.map((r) => ({ ...r }))).toEqual([
-      { name: 'Upper A', kind: 'upper', weekdays: '[1]' },
-      { name: 'Lower A', kind: 'lower', weekdays: '[2]' },
-      { name: 'Upper B', kind: 'upper', weekdays: '[4]' },
-      { name: 'Lower B', kind: 'lower', weekdays: '[5]' },
+      { name: 'Upper A', kind: 'upper' },
+      { name: 'Lower A', kind: 'lower' },
+      { name: 'Upper B', kind: 'upper' },
+      { name: 'Lower B', kind: 'lower' },
     ]);
     expect(await count('routine_exercises')).toBe(33);
   });
@@ -239,6 +236,10 @@ describe('migraciones', () => {
     expect(row?.value).toBe('false');
   });
 
+  it('sin plantilla elegida para ningún día (no hay días fijos)', async () => {
+    expect(await count('day_routines')).toBe(0);
+  });
+
   it('las llaves foráneas están activas', async () => {
     await expect(
       db.runAsync('INSERT INTO session_sets (session_id, exercise_id, set_number, reps) VALUES (999, 1, 1, 10)', []),
@@ -282,6 +283,12 @@ describe('actualizar una base existente (v2 → v3, dieta)', () => {
 });
 
 describe('actualizar una base existente (v3 → v4, rutina base)', () => {
+  /** v4 todavía repartía las plantillas por días (columna que la app ya no usa desde v5). */
+  async function weekdaysById(db: ReturnType<typeof createTestDb>) {
+    const rows = await db.getAllAsync<{ id: number; weekdays: string }>('SELECT id, weekdays FROM routines', []);
+    return new Map(rows.map((r) => [r.id, JSON.parse(r.weekdays) as number[]]));
+  }
+
   async function dbAtV3() {
     const db = createTestDb();
     for (const m of MIGRATIONS.filter((x) => x.version <= 3)) {
@@ -305,7 +312,8 @@ describe('actualizar una base existente (v3 → v4, rutina base)', () => {
     await migrateDbIfNeeded(db);
 
     const routines = await loadRoutines(db);
-    expect(routines.map((r) => [r.name, r.weekdays, r.exercises.length])).toEqual([
+    const days = await weekdaysById(db);
+    expect(routines.map((r) => [r.name, days.get(r.id), r.exercises.length])).toEqual([
       ['Upper A', [1], 8],
       ['Lower A', [2], 9],
       ['Upper B', [4], 8],
@@ -342,7 +350,8 @@ describe('actualizar una base existente (v3 → v4, rutina base)', () => {
     await migrateDbIfNeeded(db);
 
     const routines = await loadRoutines(db);
-    expect(routines.map((r) => [r.name, r.weekdays, r.exercises.length])).toEqual([
+    const days = await weekdaysById(db);
+    expect(routines.map((r) => [r.name, days.get(r.id), r.exercises.length])).toEqual([
       ['Torso', [1], 1],
       ['Lower A', [2], 9],
       ['Upper B', [], 8], // Juan le había quitado el jueves al upper

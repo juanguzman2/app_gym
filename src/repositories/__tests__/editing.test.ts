@@ -11,7 +11,7 @@ import {
   updateExercise,
 } from '../exerciseRepository';
 import { addMeasurement, deleteMeasurement, listMeasurements } from '../measurementRepository';
-import { loadPlanContext, loadRoutines, loadSessions } from '../planRepository';
+import { loadPlanContext, loadRoutines, loadSessions, setDayRoutine } from '../planRepository';
 import {
   addRoutineExercise,
   moveRoutineExercise,
@@ -20,7 +20,6 @@ import {
   setRotationExercise,
   setRoutineExerciseDetails,
   setRoutineExerciseSets,
-  setRoutineWeekdays,
 } from '../routineRepository';
 import { setAtHome } from '../settingsRepository';
 import { deleteSet, loadSetsForDate, loadSorenessForDate, saveSet, setSoreness } from '../sessionRepository';
@@ -74,10 +73,8 @@ describe('edición con la base real', () => {
     await moveRoutineExercise(db, ib, -1);
     await moveRoutineExercise(db, ib, -1); // ya es el primero: no cambia
     await removeRoutineExercise(db, ia);
-    await setRoutineWeekdays(db, routineId, [4, 1, 4, 9]);
 
     const upper = (await loadRoutines(db)).find((r) => r.id === routineId)!;
-    expect(upper.weekdays).toEqual([1, 4]);
     expect(upper.exercises.map((e) => [e.exerciseId, e.targetSets])).toEqual([
       [b, 4],
       [c, 4],
@@ -89,7 +86,8 @@ describe('edición con la base real', () => {
     const routineId = await emptyUpperA();
     const a = await createExercise(db, bench);
     await addRoutineExercise(db, routineId, a, 4);
-    // Lunes 4 ene 2027, bloque 1: compuesto 4 → 3 series
+    // Bloque 1: compuesto 4 → 3 series
+    await setDayRoutine(db, '2027-01-04', routineId);
     const plan = getTodayPlan('2027-01-04', await loadPlanContext(db));
     expect(plan.gym?.exercises.map((e) => [e.exercise.name, e.sets])).toEqual([['Press banca', 3]]);
   });
@@ -98,7 +96,8 @@ describe('edición con la base real', () => {
     const upper = (await loadRoutines(db)).find((r) => r.name === 'Upper A')!;
     const first = upper.exercises[0]!;
     await setRoutineExerciseDetails(db, first.id, { repMin: 5, repMax: 6, note: 'Pausa abajo' });
-    const plan = getTodayPlan('2027-02-08', await loadPlanContext(db)); // lunes de mantenimiento
+    await setDayRoutine(db, '2027-02-08', upper.id); // mantenimiento
+    const plan = getTodayPlan('2027-02-08', await loadPlanContext(db));
     const bench = plan.gym?.exercises[0];
     expect([bench?.exercise.name, bench?.exercise.repMin, bench?.exercise.repMax, bench?.note]).toEqual([
       'Press banca',

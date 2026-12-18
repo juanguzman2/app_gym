@@ -1,7 +1,7 @@
 import { createTestDb } from '../../db/__tests__/testDb';
 import { migrateDbIfNeeded } from '../../db/database';
 import { getTodayPlan } from '../../domain/todayPlan';
-import { loadPlanContext } from '../planRepository';
+import { loadDayRoutines, loadPlanContext, loadRoutines, setDayRoutine } from '../planRepository';
 import { setPhysioOkCalves } from '../settingsRepository';
 
 describe('loadPlanContext + getTodayPlan con la base real', () => {
@@ -35,12 +35,14 @@ describe('loadPlanContext + getTodayPlan con la base real', () => {
       [sessionId, curl?.id ?? null],
     );
 
+    const upperA = (await loadRoutines(db)).find((r) => r.name === 'Upper A')!;
+    await setDayRoutine(db, '2027-01-04', upperA.id);
     const plan = getTodayPlan('2027-01-04', await loadPlanContext(db));
     expect(plan.specialization.map((s) => [s.muscle, s.letter])).toEqual([
       ['hombro_lateral', 'A'],
       ['biceps', 'B'],
     ]);
-    // Lunes: Upper A con los ajustes de E1 (sin elevaciones laterales ni curl)
+    // Eligió Upper A: con los ajustes de E1 (sin elevaciones laterales ni curl)
     expect(plan.gym?.routine.name).toBe('Upper A');
     expect(plan.gym?.exercises.map((e) => [e.exercise.name, e.sets])).toEqual([
       ['Press banca', 3],
@@ -51,6 +53,30 @@ describe('loadPlanContext + getTodayPlan con la base real', () => {
       ['Extensión tríceps polea baja', 3],
     ]);
     expect(plan.notices.map((n) => n.code)).not.toContain('plantilla_vacia');
+  });
+
+  it('la plantilla del día: ninguna por defecto, se elige, se cambia y se quita', async () => {
+    const [upperA, lowerA] = await loadRoutines(db);
+    const monday = getTodayPlan('2027-01-04', await loadPlanContext(db));
+    expect(monday.gym).toBeNull();
+    expect(monday.routineChoice.options.map((r) => r.name)).toEqual(['Upper A', 'Lower A', 'Upper B', 'Lower B']);
+    expect(monday.routineChoice.suggested?.name).toBe('Upper A');
+
+    await setDayRoutine(db, '2027-01-04', upperA!.id);
+    await setDayRoutine(db, '2027-01-04', lowerA!.id); // cambia de idea
+    expect(await loadDayRoutines(db)).toEqual([{ date: '2027-01-04', routineId: lowerA!.id }]);
+    expect(getTodayPlan('2027-01-04', await loadPlanContext(db)).gym?.routine.name).toBe('Lower A');
+    expect(getTodayPlan('2027-01-05', await loadPlanContext(db)).routineChoice.suggested?.name).toBe('Upper B');
+
+    await setDayRoutine(db, '2027-01-04', null);
+    expect(await loadDayRoutines(db)).toEqual([]);
+  });
+
+  it('borrar una plantilla quita sus días elegidos', async () => {
+    const [upperA] = await loadRoutines(db);
+    await setDayRoutine(db, '2027-01-04', upperA!.id);
+    await db.runAsync('DELETE FROM routines WHERE id = ?', [upperA!.id]);
+    expect(await loadDayRoutines(db)).toEqual([]);
   });
 
   it('gemelos aparecen después de confirmar el visto bueno del fisio', async () => {

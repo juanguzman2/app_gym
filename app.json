@@ -3,7 +3,7 @@
     "name": "Gym",
     "slug": "app-gym",
     "scheme": "appgym",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -12,7 +12,7 @@
     ],
     "android": {
       "package": "com.juanguzman.gym",
-      "versionCode": 4,
+      "versionCode": 5,
       "adaptiveIcon": {
         "backgroundColor": "#1F5FD6",
         "foregroundImage": "./assets/android-icon-foreground.png",

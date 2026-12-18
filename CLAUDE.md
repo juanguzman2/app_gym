@@ -69,8 +69,9 @@ exercises
   home_ok                     -- 'si' | 'no' | 'con_banco': se puede hacer en casa con mancuernas
   equipment                   -- 'mancuerna' | 'polea' | 'maquina' | 'barra' | 'peso_corporal'
 
-routines                      -- plantillas: Upper A, Lower A, Upper B, Lower B
-  id, name, weekdays          -- Upper A lun, Lower A mar, Upper B jue, Lower B vie (editable); JSON de días ISO (1 = lunes)
+routines                      -- plantillas: Upper A, Lower A, Upper B, Lower B (el orden por id es el de la sugerencia)
+  id, name
+  weekdays                    -- ya no se usa desde v5 (antes: días fijos de cada plantilla)
   kind                        -- 'upper' | 'lower' (los ajustes del bloque se aplican por tipo)
 
 routine_exercises
@@ -126,6 +127,9 @@ diet_targets                  -- objetivo diario por escenario
   scenario                    -- 'deficit' | 'mantenimiento' | 'volumen'
   kcal, protein_g, carbs_g, fat_g
 
+day_routines                  -- la plantilla que Juan eligió cada día (sin fila = ese día no hay plantilla)
+  date (PK), routine_id       -- se borra sola si se borra la plantilla
+
 settings
   key, value                  -- ej. physio_ok_calves, measurement_reminder_time, diet_scenario, at_home_date
 ```
@@ -136,7 +140,7 @@ settings
 
 ### Rutina base actual (upper/lower)
 
-Días de gimnasio: **lunes Upper A, martes Lower A, jueves Upper B, viernes Lower B**.
+**No hay días fijos**: cada día Juan elige en Hoy (o en Entrenar) qué plantilla hace, o ninguna. La app sugiere la que sigue en el orden **Upper A → Lower A → Upper B → Lower B**.
 
 #### Upper A
 | Ejercicio | Series×Reps | Músculo · nota |
@@ -292,20 +296,18 @@ Series por fase ("—" = se quita; lo reemplaza la especialización del día):
 
 Implementación: cada ejercicio tiene `muscle` e `is_compound`; el bloque guarda qué músculos se quitan y que los compuestos restan 1. Las tablas no se guardan: se calculan (`routinePhaseTable`) y un test las compara con estas.
 
-### Semana tipo
+### Cómo se arma el día
 
-| Día | E1 (hombro lateral + bíceps) | E2 (tríceps + gemelos) |
-|---|---|---|
-| Lun | Upper A (E1) + especialización | Upper A (E2) + tríceps (+ gemelos si toca) |
-| Mar | Lower A (E1) + especialización | Lower A (E2) + tríceps (+ gemelos si toca) |
-| Mié | **Solo especialización** (10–15 min) | **Solo especialización** |
-| Jue | Upper B (E1) + especialización | Upper B (E2) + tríceps (+ gemelos si toca) |
-| Vie | Lower B (E1) + especialización | Lower B (E2) + tríceps (+ gemelos si toca) |
-| Sáb | **Solo especialización** (después de natación) | **Solo especialización** |
-| Dom | **Solo especialización** | **Solo especialización** |
+No hay plantilla por defecto: Juan la elige cada día (y puede cambiarla o quitarla).
 
+| | E1 (hombro lateral + bíceps) | E2 (tríceps + gemelos) | Fuera de los bloques / mantenimiento |
+|---|---|---|---|
+| Con plantilla | Plantilla (E1) + especialización | Plantilla (E2) + tríceps (+ gemelos si toca) | La plantilla (M) |
+| Sin plantilla | **Solo especialización** (10–15 min; sábado después de natación) | **Solo especialización** | Descanso |
+
+- **Sugerencia**: la plantilla que sigue en el orden después de la última que eligió (sin historial, Upper A). Solo se muestra; no se elige sola.
 - **Orden dentro de la sesión**: hombro lateral y gemelos al inicio, con energía; bíceps y tríceps en días de upper al final, para no restarle fuerza a dominadas, remos y presses. En lower y en días de solo especialización, en cualquier orden.
-- **Días sin gimnasio**: si Juan no va al gimnasio el miércoles, sábado o domingo, marca «Hoy entreno en casa» en Hoy: la rotación salta a la siguiente letra que se hace en casa ("sí" o "con banco") y se anota en la sesión.
+- **Días sin plantilla**: si Juan no va al gimnasio, marca «Hoy entreno en casa» en Hoy: la rotación salta a la siguiente letra que se hace en casa ("sí" o "con banco") y se anota en la sesión.
 
 ### Calendario de mediciones
 
@@ -321,8 +323,8 @@ Cada regla es una función pura con tests. Nombres sugeridos entre paréntesis.
 ### 1. Qué toca hoy (`getTodayPlan(date)`)
 - Encuentra el bloque y la fase (especialización / mantenimiento / fuera del programa).
 - Semana del bloque = `floor(días desde start_date / 7) + 1`.
-- Especialización: para cada músculo del bloque, devuelve el ejercicio, las series y el RIR objetivo, todos los días del bloque (incluidos miércoles, sábado y domingo: "solo especialización").
-- Si el día es de gimnasio, agrega la plantilla del día con los ajustes de la fase.
+- Especialización: para cada músculo del bloque, devuelve el ejercicio, las series y el RIR objetivo, todos los días del bloque (los días sin plantilla: "solo especialización").
+- Si Juan eligió una plantilla para hoy, la agrega con los ajustes de la fase. No hay plantilla por defecto (`chosenRoutine`); la app sugiere la que sigue en el orden (`suggestedRoutine`).
 - Gemelos en días alternos: toca si no se entrenaron ayer.
 - Orden: hombro lateral y gemelos antes de la plantilla; bíceps y tríceps después en días de upper.
 
@@ -376,9 +378,9 @@ Cada regla es una función pura con tests. Nombres sugeridos entre paréntesis.
 
 ## Pantallas
 
-1. **Hoy**: fecha, bloque y semana actual, lo que toca (especialización + plantilla si es día de gym; miércoles, sábado y domingo "solo especialización" con el interruptor «Hoy entreno en casa»), avisos del motor de reglas y el check de la mañana ("¿cómo amaneciste?" por articulación) si ayer hubo dolor registrado.
-2. **Entrenar**: sesión en curso. Por ejercicio: peso sugerido, rango de reps, RIR objetivo y nota de técnica; filas para cada serie (peso, reps, RIR, dolor 0–10). Muestra lo que hizo la vez anterior. Temporizador de descanso (ver regla 11). Guardar es instantáneo (offline).
-3. **Programa**: las 4 plantillas, la semana tipo, los 4 bloques en una línea de tiempo con las fechas, la semana actual resaltada y los ajustes de cada bloque. Editor de plantillas (series, reps y nota por plantilla, y la tabla de series por fase M/E1/E2) y de la rotación A–D.
+1. **Hoy**: fecha, bloque y semana actual, «¿Qué plantilla haces hoy?» (ninguna por defecto; sugiere la que sigue), lo que toca (especialización + la plantilla elegida; sin plantilla, "solo especialización" con el interruptor «Hoy entreno en casa»), avisos del motor de reglas y el check de la mañana ("¿cómo amaneciste?" por articulación) si ayer hubo dolor registrado.
+2. **Entrenar**: sesión en curso, con el mismo selector de plantilla del día. Por ejercicio: peso sugerido, rango de reps, RIR objetivo y nota de técnica; filas para cada serie (peso, reps, RIR, dolor 0–10). Muestra lo que hizo la vez anterior. Temporizador de descanso (ver regla 11). Guardar es instantáneo (offline).
+3. **Programa**: las 4 plantillas, cómo se arma el día (orden de la sugerencia), los 4 bloques en una línea de tiempo con las fechas, la semana actual resaltada y los ajustes de cada bloque. Editor de plantillas (series, reps y nota por plantilla, y la tabla de series por fase M/E1/E2) y de la rotación A–D.
 4. **Progreso**: por ejercicio, gráfica de peso × reps de la serie 1 en el tiempo; por músculo, series semanales hechas vs. objetivo.
 5. **Cuerpo**: registrar peso y medidas; gráficas de cada medida con marcas de inicio y fin de cada bloque; próxima fecha de medición. Importar desde la báscula.
 6. **Dieta**: escenario (déficit / mantenimiento / volumen) y barras fijas arriba de kcal, proteína, carbohidratos y grasa. Las comidas de hoy con porciones (de a media). Las recetas, filtrables por comida: al agregar una, las barras se llenan; las que ya no caben en las kcal que quedan se bloquean. Los macros no bloquean, solo avisan. Editor de recetas y de los objetivos de cada escenario.

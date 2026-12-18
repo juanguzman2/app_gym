@@ -383,12 +383,25 @@ async function baseRoutineV4(db: SqlDb): Promise<void> {
   }
 }
 
+/**
+ * v5: la plantilla del día ya no sale del día de la semana; Juan la elige cada
+ * día (sin elección no hay plantilla). `routines.weekdays` queda en la base,
+ * pero la app ya no la usa.
+ */
+const SCHEMA_V5 = `
+CREATE TABLE day_routines (
+  date TEXT PRIMARY KEY,
+  routine_id INTEGER NOT NULL REFERENCES routines(id) ON DELETE CASCADE
+);
+`;
+
 /** Nunca edites una migración ya publicada: agrega una nueva al final. */
 export const MIGRATIONS: Migration[] = [
   { version: 1, name: 'esquema inicial', up: (db) => db.execAsync(SCHEMA_V1) },
   { version: 2, name: 'datos iniciales (bloques, rotación, plantillas, ajustes)', up: seedV2 },
   { version: 3, name: 'dieta: recetas, comidas del día y objetivos por escenario', up: dietV3 },
   { version: 4, name: 'rutina base: Upper A/B y Lower A/B, compuestos, en casa y reglas por fase', up: baseRoutineV4 },
+  { version: 5, name: 'plantilla del día elegida por Juan (sin días fijos)', up: (db) => db.execAsync(SCHEMA_V5) },
 ];
 
 export const LATEST_VERSION = MIGRATIONS.at(-1)?.version ?? 0;

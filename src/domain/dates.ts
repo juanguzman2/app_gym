@@ -60,19 +60,3 @@ export function formatDmy(date: IsoDate): string {
   const [y, m, d] = date.split('-');
   return `${d}/${m}/${y}`;
 }
-
-const WEEKDAY_SHORT = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
-export const WEEKDAY_INITIALS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-
-/** 1 → "lun" … 7 → "dom" */
-export function weekdayShort(day: number): string {
-  return WEEKDAY_SHORT[day - 1] ?? String(day);
-}
-
-/** [1, 4] → "lun y jue" */
-export function describeWeekdays(weekdays: number[]): string {
-  const names = [...weekdays].sort((a, b) => a - b).map((d) => WEEKDAY_SHORT[d - 1] ?? String(d));
-  if (names.length === 0) return 'ningún día';
-  if (names.length === 1) return names[0] as string;
-  return `${names.slice(0, -1).join(', ')} y ${names.at(-1)}`;
-}

@@ -1,11 +1,12 @@
 import {
   describeDay,
   getTodayPlan,
+  routineChoiceHint,
   specializationPlacement,
-  typicalWeek,
   type PlanContext,
 } from '../todayPlan';
-import { BLOCKS, EXERCISES, LOWER, ROTATION, session, sets, UPPER } from './fixtures';
+import type { Routine } from '../types';
+import { BLOCKS, chose, EXERCISES, LOWER, ROTATION, session, sets, UPPER } from './fixtures';
 
 function ctx(overrides: Partial<PlanContext> = {}): PlanContext {
   return {
@@ -17,14 +18,14 @@ function ctx(overrides: Partial<PlanContext> = {}): PlanContext {
     morningChecks: [],
     physioOkCalves: false,
     atHomeDate: null,
+    dayRoutines: [],
     ...overrides,
   };
 }
 
 describe('getTodayPlan (regla 1)', () => {
-  it('antes del programa: upper/lower normal y aviso de inicio', () => {
-    // 15 dic 2026 es martes → Lower
-    const plan = getTodayPlan('2026-12-15', ctx());
+  it('antes del programa: la plantilla elegida sin cambios y aviso de inicio', () => {
+    const plan = getTodayPlan('2026-12-15', ctx({ dayRoutines: [chose('2026-12-15', LOWER)] }));
     expect(plan.phase).toBe('fuera');
     expect(plan.specialization).toEqual([]);
     expect(plan.gym?.routine.name).toBe('Lower');
@@ -51,7 +52,7 @@ describe('getTodayPlan (regla 1)', () => {
       session('2027-01-03', [...sets(1, 5, 15), ...sets(5, 8, 12)]),
       session('2027-01-05', [...sets(2, 6, 18), ...sets(6, 15, 14)]),
     ];
-    const plan = getTodayPlan('2027-01-11', ctx({ sessions }));
+    const plan = getTodayPlan('2027-01-11', ctx({ sessions, dayRoutines: [chose('2027-01-11', UPPER)] }));
     expect(plan.week).toBe(2);
     expect(plan.specialization.map((s) => [s.letter, s.sets])).toEqual([
       ['C', 3],
@@ -79,14 +80,14 @@ describe('getTodayPlan (regla 1)', () => {
 
   it('bloque 2 con visto bueno: gemelos en días alternos', () => {
     const sessions = [session('2027-02-14', [...sets(9, 20, 12), ...sets(13, 40, 12)], { blockId: 2 })];
-    const base = ctx({ physioOkCalves: true, sessions });
+    const base = ctx({ physioOkCalves: true, sessions, dayRoutines: [chose('2027-02-16', LOWER)] });
 
     const monday = getTodayPlan('2027-02-15', base);
     expect(monday.specialization.map((s) => [s.muscle, s.status])).toEqual([
       ['triceps', 'toca'],
       ['gemelos', 'descanso'],
     ]);
-    // Lower del martes sin gemelos (los reemplaza la especialización)
+    // Lower sin gemelos (los reemplaza la especialización)
     const tuesday = getTodayPlan('2027-02-16', base);
     expect(tuesday.specialization[1]).toMatchObject({ status: 'toca', letter: 'B' });
     expect(tuesday.gym?.exercises.map((e) => [e.exercise.muscle, e.sets])).toEqual([
@@ -97,7 +98,7 @@ describe('getTodayPlan (regla 1)', () => {
   });
 
   it('bloque 2 sin visto bueno: los gemelos del lower se quedan como en la rutina base (regla 7)', () => {
-    const tuesday = getTodayPlan('2027-02-16', ctx());
+    const tuesday = getTodayPlan('2027-02-16', ctx({ dayRoutines: [chose('2027-02-16', LOWER)] }));
     expect(tuesday.gym?.exercises.map((e) => [e.exercise.muscle, e.sets])).toEqual([
       ['cuadriceps', 3],
       ['cuadriceps', 3],
@@ -140,8 +141,7 @@ describe('getTodayPlan (regla 1)', () => {
   });
 
   it('mantenimiento: la plantilla sin cambios y 1–2 RIR en los músculos del bloque', () => {
-    // 8 feb 2027 es lunes
-    const plan = getTodayPlan('2027-02-08', ctx());
+    const plan = getTodayPlan('2027-02-08', ctx({ dayRoutines: [chose('2027-02-08', UPPER)] }));
     expect(plan.phase).toBe('mantenimiento');
     expect(plan.specialization).toEqual([]);
     expect(plan.gym?.adjusted).toBe(false);
@@ -153,7 +153,10 @@ describe('getTodayPlan (regla 1)', () => {
   });
 
   it('plantilla vacía: avisa que hay que cargar los ejercicios', () => {
-    const plan = getTodayPlan('2027-01-04', ctx({ routines: [{ ...UPPER, exercises: [] }] }));
+    const plan = getTodayPlan(
+      '2027-01-04',
+      ctx({ routines: [{ ...UPPER, exercises: [] }], dayRoutines: [chose('2027-01-04', UPPER)] }),
+    );
     expect(plan.gym?.exercises).toEqual([]);
     expect(plan.notices.map((n) => n.code)).toContain('plantilla_vacia');
   });
@@ -164,7 +167,7 @@ describe('getTodayPlan (regla 1)', () => {
   });
 });
 
-describe('días sin upper/lower: miércoles, sábado y domingo', () => {
+describe('días sin plantilla', () => {
   it('en un bloque son de solo especialización', () => {
     const wednesday = getTodayPlan('2027-01-06', ctx());
     expect(wednesday.dayKind).toBe('solo_especializacion');
@@ -176,7 +179,7 @@ describe('días sin upper/lower: miércoles, sábado y domingo', () => {
   });
 
   it('con plantilla es día de gym; fuera de los bloques, descanso', () => {
-    expect(getTodayPlan('2027-01-04', ctx()).dayKind).toBe('gym');
+    expect(getTodayPlan('2027-01-04', ctx({ dayRoutines: [chose('2027-01-04', UPPER)] })).dayKind).toBe('gym');
     expect(getTodayPlan('2027-02-10', ctx()).dayKind).toBe('descanso'); // miércoles de mantenimiento
     expect(describeDay(getTodayPlan('2027-02-10', ctx()))).toBeNull();
   });
@@ -206,19 +209,61 @@ describe('días sin upper/lower: miércoles, sábado y domingo', () => {
 
   it('"en casa" solo vale ese día y no en días de gym', () => {
     expect(getTodayPlan('2027-01-09', ctx({ atHomeDate: '2027-01-06' })).atHome).toBe(false);
-    expect(getTodayPlan('2027-01-04', ctx({ atHomeDate: '2027-01-04' })).atHome).toBe(false);
+    expect(
+      getTodayPlan('2027-01-04', ctx({ atHomeDate: '2027-01-04', dayRoutines: [chose('2027-01-04', UPPER)] })).atHome,
+    ).toBe(false);
+  });
+});
+
+describe('plantilla del día: la elige Juan', () => {
+  const UPPER_B: Routine = { ...UPPER, id: 3, name: 'Upper B' };
+  const LOWER_B: Routine = { ...LOWER, id: 4, name: 'Lower B' };
+  const four = [UPPER, LOWER, UPPER_B, LOWER_B];
+
+  it('sin elegir no hay plantilla, ni siquiera un lunes', () => {
+    const monday = getTodayPlan('2027-01-04', ctx());
+    expect(monday.gym).toBeNull();
+    expect(monday.dayKind).toBe('solo_especializacion');
+    expect(monday.routineChoice.chosen).toBeNull();
+    expect(getTodayPlan('2026-12-14', ctx()).dayKind).toBe('descanso'); // lunes antes del programa
   });
 
-  it('semana tipo: plantilla + especialización o solo especialización', () => {
-    expect(typicalWeek([UPPER, LOWER]).map((d) => d.text)).toEqual([
-      'Upper + especialización',
-      'Lower + especialización',
-      'Solo especialización · 10–15 min',
-      'Upper + especialización',
-      'Lower + especialización',
-      'Solo especialización, después de natación',
-      'Solo especialización · 10–15 min',
-    ]);
+  it('cualquier plantilla, cualquier día', () => {
+    const wednesday = getTodayPlan('2027-01-06', ctx({ dayRoutines: [chose('2027-01-06', LOWER)] }));
+    expect(wednesday.dayKind).toBe('gym');
+    expect(wednesday.routineChoice.chosen?.name).toBe('Lower');
+    expect(wednesday.gym?.routine.name).toBe('Lower');
+    expect(wednesday.gym?.adjusted).toBe(true);
+    // La elección es solo de ese día
+    expect(getTodayPlan('2027-01-07', ctx({ dayRoutines: [chose('2027-01-06', LOWER)] })).gym).toBeNull();
+  });
+
+  it('sugiere la que sigue en el orden después de la última elegida', () => {
+    const plan = (date: string, dayRoutines = [chose('2027-01-04', UPPER)]) =>
+      getTodayPlan(date, ctx({ routines: four, dayRoutines }));
+    expect(plan('2027-01-05').routineChoice.suggested?.name).toBe('Lower');
+    // Sin historial, la primera
+    expect(plan('2027-01-04', []).routineChoice.suggested?.name).toBe('Upper');
+    // Después de Lower B vuelve a Upper (A), aunque haya pasado una semana
+    expect(plan('2027-01-15', [chose('2027-01-04', UPPER), chose('2027-01-08', LOWER_B)]).routineChoice.suggested?.name).toBe(
+      'Upper',
+    );
+    // Lo elegido hoy o después no cuenta para la sugerencia de hoy
+    expect(plan('2027-01-04', [chose('2027-01-04', UPPER_B)]).routineChoice.suggested?.name).toBe('Upper');
+  });
+
+  it('una plantilla que ya no existe no cuenta', () => {
+    const plan = getTodayPlan('2027-01-05', ctx({ dayRoutines: [{ date: '2027-01-05', routineId: 99 }] }));
+    expect(plan.routineChoice.chosen).toBeNull();
+    expect(plan.gym).toBeNull();
+  });
+
+  it('texto del selector', () => {
+    const chosen = getTodayPlan('2027-01-04', ctx({ dayRoutines: [chose('2027-01-04', UPPER)] }));
+    expect(routineChoiceHint(chosen)).toBe('Hoy haces Upper. Toca otra para cambiarla o la misma para quitarla.');
+    const inBlock = getTodayPlan('2027-01-05', ctx({ dayRoutines: [chose('2027-01-04', UPPER)] }));
+    expect(routineChoiceHint(inBlock)).toBe('Sin plantilla: hoy solo especialización. En el orden sigue Lower.');
+    expect(routineChoiceHint(getTodayPlan('2026-12-14', ctx()))).toBe('Sin plantilla hoy. En el orden sigue Upper.');
   });
 });
 

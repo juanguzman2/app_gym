@@ -1,7 +1,6 @@
 import {
   addDaysIso,
   daysBetween,
-  describeWeekdays,
   formatDisplayDate,
   formatDmy,
   isoWeekday,
@@ -43,14 +42,5 @@ describe('fechas escritas a mano (dd/mm/aaaa)', () => {
   it('formatDmy es la inversa', () => {
     expect(formatDmy('2027-01-02')).toBe('02/01/2027');
     expect(parseDmy(formatDmy('2027-06-19'))).toBe('2027-06-19');
-  });
-});
-
-describe('describeWeekdays', () => {
-  it('nombra los días en orden', () => {
-    expect(describeWeekdays([4, 1])).toBe('lun y jue');
-    expect(describeWeekdays([1, 2, 4, 5])).toBe('lun, mar, jue y vie');
-    expect(describeWeekdays([6])).toBe('sáb');
-    expect(describeWeekdays([])).toBe('ningún día');
   });
 });

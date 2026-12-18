@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { Alert, View } from 'react-native';
 
+import { DayRoutinePicker } from '../../src/components/DayRoutinePicker';
 import { RestTimerBar } from '../../src/components/RestTimerBar';
 import { colors } from '../../src/components/theme';
 import { Banner, Body, Button, Card, IconButton, Muted, Row, Screen } from '../../src/components/ui';
@@ -70,6 +71,7 @@ export default function EntrenarScreen() {
     <View style={{ flex: 1 }}>
       <Screen>
         <Body bold>{formatDisplayDate(date)}</Body>
+        <DayRoutinePicker date={date} plan={plan} onChanged={reload} />
 
         {plan.gym && plan.gym.exercises.length === 0 ? (
           <Banner
@@ -79,10 +81,10 @@ export default function EntrenarScreen() {
               onPress: () => router.push({ pathname: '/plantilla/[id]', params: { id: String(plan.gym?.routine.id) } }),
             }}
           >
-            Hoy toca {plan.gym.routine.name}, pero la plantilla está vacía. Agrégale ejercicios para registrarlos aquí.
+            Elegiste {plan.gym.routine.name}, pero la plantilla está vacía. Agrégale ejercicios para registrarlos aquí.
           </Banner>
         ) : null}
-        {sections.length === 0 && !plan.gym ? <Muted>Hoy no hay nada programado. Descansa.</Muted> : null}
+        {sections.length === 0 && !plan.gym ? <Muted>Hoy no hay especialización. Elige una plantilla arriba para registrarla.</Muted> : null}
 
         {skipped.map((s) => (
           <Muted key={s.muscle}>

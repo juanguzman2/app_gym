@@ -3,6 +3,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Alert, Switch, View } from 'react-native';
 
 import { APP_VERSION } from '../../src/appInfo';
+import { DayRoutinePicker } from '../../src/components/DayRoutinePicker';
 import { colors } from '../../src/components/theme';
 import { Banner, Body, Button, Card, Muted, Row, Screen } from '../../src/components/ui';
 import { formatDisplayDate } from '../../src/domain/dates';
@@ -127,10 +128,12 @@ export default function HoyScreen() {
         </Banner>
       ))}
 
+      <DayRoutinePicker date={plan.date} plan={plan} onChanged={reload} />
+
       {hasWork ? <Button label="Ir a entrenar" variant="primary" onPress={() => router.navigate('/entrenar')} /> : null}
 
       {plan.dayKind === 'solo_especializacion' ? (
-        <Card title="Hoy no hay upper/lower">
+        <Card title="Hoy sin plantilla">
           <Body>{describeDay(plan)}</Body>
           <Row>
             <View style={{ flex: 1 }}>
@@ -172,8 +175,6 @@ export default function HoyScreen() {
             </View>
           ))}
         </Card>
-      ) : plan.dayKind === 'descanso' ? (
-        <Muted>Hoy no es día de gimnasio.</Muted>
       ) : null}
       <Muted>Gym v{APP_VERSION}</Muted>
     </Screen>

@@ -42,6 +42,22 @@ export interface PlanContext {
   physioOkCalves: boolean;
   /** Día en que Juan marcó "Hoy entreno en casa" (solo vale ese día). */
   atHomeDate: IsoDate | null;
+  /** Plantilla que Juan eligió cada día. Sin elección, ese día no hay plantilla. */
+  dayRoutines: DayRoutine[];
+}
+
+/** La plantilla que Juan eligió para un día. */
+export interface DayRoutine {
+  date: IsoDate;
+  routineId: number;
+}
+
+/** Qué plantilla hace hoy: la elige Juan; la app solo sugiere la que sigue. */
+export interface RoutineChoice {
+  options: Routine[];
+  chosen: Routine | null;
+  /** La que sigue en el orden de las plantillas (solo una sugerencia). */
+  suggested: Routine | null;
 }
 
 /**
@@ -99,9 +115,9 @@ export interface GymPlan {
 }
 
 /**
- * - `gym`: toca una plantilla (con o sin especialización).
- * - `solo_especializacion`: miércoles, sábado y domingo del bloque.
- * - `descanso`: ni gym ni especialización.
+ * - `gym`: Juan eligió una plantilla (con o sin especialización).
+ * - `solo_especializacion`: día del bloque sin plantilla.
+ * - `descanso`: ni plantilla ni especialización.
  */
 export type DayKind = 'gym' | 'solo_especializacion' | 'descanso';
 
@@ -111,6 +127,7 @@ export interface TodayPlan {
   block: Block | null;
   week: number | null;
   dayKind: DayKind;
+  routineChoice: RoutineChoice;
   /** "Hoy entreno en casa": solo en días de solo especialización. */
   atHome: boolean;
   specialization: SpecializationItem[];
@@ -126,8 +143,8 @@ export function getTodayPlan(date: IsoDate, ctx: PlanContext): TodayPlan {
   const { phase, block, week } = findBlockPosition(date, ctx.blocks);
   const notices: Notice[] = [];
   const isSpecialization = phase === 'especializacion' && block !== null && week !== null;
-  const hasGym = routineForDate(date, ctx.routines) !== null;
-  const dayKind: DayKind = hasGym ? 'gym' : isSpecialization ? 'solo_especializacion' : 'descanso';
+  const routine = chosenRoutine(date, ctx.routines, ctx.dayRoutines);
+  const dayKind: DayKind = routine ? 'gym' : isSpecialization ? 'solo_especializacion' : 'descanso';
   const atHome = dayKind === 'solo_especializacion' && ctx.atHomeDate === date;
 
   const specialization =
@@ -162,7 +179,7 @@ export function getTodayPlan(date: IsoDate, ctx: PlanContext): TodayPlan {
     }
   }
 
-  const gym = planGym({ date, phase, block, ctx, exercisesById, notices });
+  const gym = routine ? planGym({ routine, phase, block, ctx, exercisesById, notices }) : null;
 
   return {
     date,
@@ -170,6 +187,11 @@ export function getTodayPlan(date: IsoDate, ctx: PlanContext): TodayPlan {
     block,
     week,
     dayKind,
+    routineChoice: {
+      options: ctx.routines,
+      chosen: routine,
+      suggested: suggestedRoutine(date, ctx.routines, ctx.dayRoutines),
+    },
     atHome,
     specialization,
     gym,
@@ -337,16 +359,14 @@ function planMuscle(params: {
 }
 
 function planGym(params: {
-  date: IsoDate;
+  routine: Routine;
   phase: Phase;
   block: Block | null;
   ctx: PlanContext;
   exercisesById: ExercisesById;
   notices: Notice[];
-}): GymPlan | null {
-  const { date, phase, block, ctx, exercisesById, notices } = params;
-  const routine = routineForDate(date, ctx.routines);
-  if (!routine) return null;
+}): GymPlan {
+  const { routine, phase, block, ctx, exercisesById, notices } = params;
 
   const adjustment = gymAdjustment({ phase, block, kind: routine.kind, physioOkCalves: ctx.physioOkCalves });
 
@@ -354,7 +374,7 @@ function planGym(params: {
     notices.push({
       code: 'plantilla_vacia',
       level: 'info',
-      message: `Hoy toca ${routine.name}, pero la plantilla está vacía. Agrega los ejercicios en Programa.`,
+      message: `Elegiste ${routine.name}, pero la plantilla está vacía. Agrega los ejercicios en Programa.`,
       action: 'editar_plantilla',
     });
   }
@@ -370,10 +390,39 @@ function planGym(params: {
   return { routine, adjusted: hasAdjustment(adjustment), exercises };
 }
 
-/** La plantilla del día (la primera que tenga ese día de la semana). */
-export function routineForDate(date: IsoDate, routines: Routine[]): Routine | null {
-  const weekday = isoWeekday(date);
-  return routines.find((r) => r.weekdays.includes(weekday)) ?? null;
+/** La plantilla que Juan eligió para ese día; si no eligió, ninguna (no hay plantilla por defecto). */
+export function chosenRoutine(date: IsoDate, routines: Routine[], dayRoutines: DayRoutine[]): Routine | null {
+  const choice = dayRoutines.find((d) => d.date === date);
+  return choice ? (routines.find((r) => r.id === choice.routineId) ?? null) : null;
+}
+
+/**
+ * La plantilla que sigue en el orden (Upper A → Lower A → Upper B → Lower B →
+ * Upper A…) después de la última que eligió antes de ese día. Sin historial,
+ * la primera. Es solo una sugerencia: no se elige sola.
+ */
+export function suggestedRoutine(date: IsoDate, routines: Routine[], dayRoutines: DayRoutine[]): Routine | null {
+  if (routines.length === 0) return null;
+  let last: DayRoutine | null = null;
+  for (const d of dayRoutines) {
+    if (d.date < date && (last === null || d.date > last.date) && routines.some((r) => r.id === d.routineId)) {
+      last = d;
+    }
+  }
+  if (last === null) return routines[0] ?? null;
+  const lastId = last.routineId;
+  const index = routines.findIndex((r) => r.id === lastId);
+  return routines[(index + 1) % routines.length] ?? null;
+}
+
+/** Texto bajo el selector de plantilla de Hoy y Entrenar. */
+export function routineChoiceHint(plan: Pick<TodayPlan, 'dayKind' | 'routineChoice'>): string {
+  const { chosen, suggested, options } = plan.routineChoice;
+  if (chosen) return `Hoy haces ${chosen.name}. Toca otra para cambiarla o la misma para quitarla.`;
+  if (options.length === 0) return 'No hay plantillas.';
+  const none =
+    plan.dayKind === 'solo_especializacion' ? 'Sin plantilla: hoy solo especialización.' : 'Sin plantilla hoy.';
+  return suggested ? `${none} En el orden sigue ${suggested.name}.` : none;
 }
 
 /** Cuándo va cada músculo de la especialización dentro del día. */
@@ -398,26 +447,4 @@ export function soloSpecializationText(weekday: number): string {
 export function describeDay(plan: Pick<TodayPlan, 'date' | 'dayKind'>): string | null {
   if (plan.dayKind !== 'solo_especializacion') return null;
   return soloSpecializationText(isoWeekday(plan.date));
-}
-
-export interface TypicalDay {
-  /** 1 = lunes … 7 = domingo */
-  weekday: number;
-  routine: Routine | null;
-  text: string;
-}
-
-/**
- * "Semana tipo" durante un bloque: los días con plantilla llevan la
- * plantilla + especialización; el resto (mié, sáb y dom) solo especialización.
- */
-export function typicalWeek(routines: Routine[]): TypicalDay[] {
-  return [1, 2, 3, 4, 5, 6, 7].map((weekday) => {
-    const routine = routines.find((r) => r.weekdays.includes(weekday)) ?? null;
-    return {
-      weekday,
-      routine,
-      text: routine ? `${routine.name} + especialización` : soloSpecializationText(weekday),
-    };
-  });
 }
